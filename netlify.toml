@@ -1,12 +1,14 @@
 [build]
   publish = "."
-  edge_functions = "netlify/edge-functions"
-
-[[edge_functions]]
-  path = "/*"
-  function = "dynamic-meta"
 
 [[redirects]]
-  from = "/*"
+  from = "/:file_id"
   to = "/index.html"
   status = 200
+  force = false
+  conditions = {Path = ["!/*.html", "!/*.css", "!/*.js", "!/*.json", "!/*.png", "!/*.jpg", "!/*.svg", "!/*.ico", "!/*.toml"]}
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"

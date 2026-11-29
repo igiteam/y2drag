@@ -1,5 +1,15 @@
 [build]
   publish = "."
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/file"
+  to = "/.netlify/functions/github-file"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/*"

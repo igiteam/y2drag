@@ -1,1 +1,690 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#000000"/><link rel="image icon" type="png" href="/y2drag.png"><title>Y2Drag</title><meta name="author" content="Gabriel Majorsky"><meta property="article:published_time" content="2024-06-05T10:00:00Z"><meta name="description" content="Resizable and Movable YouTube Embeds with Screen Recording and JSON Save/Load. Create and manage YouTube video embeds with ease."><meta itemprop="name" content="Y2Drag"><meta itemprop="description" content="Resizable and Movable YouTube Embeds with Screen Recording and JSON Save/Load. Create and manage YouTube video embeds with ease."><meta itemprop="image" content="https://i.ibb.co/J35J7Jy/y2dragbanner.png"><meta name="keywords" content="YouTube, embeds, resizable, movable, screen recording, JSON, save, load, web development, frontend, backend, development, HTML, CSS, JavaScript"><meta property="og:title" content="Y2Drag"><meta property="og:url" content="https://y2drag.com"><meta property="og:type" content="website"><meta property="og:description" content="Resizable and Movable YouTube Embeds with Screen Recording and JSON Save/Load. Create and manage YouTube video embeds with ease."><meta property="og:image" content="https://i.ibb.co/J35J7Jy/y2dragbanner.png"><meta name="twitter:title" content="Y2Drag"><meta name="twitter:description" content="Resizable and Movable YouTube Embeds with Screen Recording and JSON Save/Load. Create and manage YouTube video embeds with ease."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://i.ibb.co/J35J7Jy/y2dragbanner.png"><link rel="manifest" href="/manifest.json"/><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"/><script defer="defer" src="/static/js/main.270813f6.js"></script><link href="/static/css/main.77cdfb7e.css" rel="stylesheet"></head><body><noscript>You need to enable JavaScript to run this app.</noscript><div id="root"></div></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>y2drag</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+        'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+        sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    code {
+      font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+        monospace;
+    }
+
+    .listcount {
+      display: block;
+      text-align: center;
+      margin: 0px;
+      padding: 0px;
+      margin-bottom: 2px;
+    }
+
+    .listcount p {
+      margin: 0px;
+      padding: 4px;
+      display: inline-block;
+      border-bottom-left-radius: 4px;
+      border-bottom-right-radius: 4px;
+      font-size: 12px;
+      text-align: center;
+      background-color: rgb(241, 241, 241);
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      font-family: Arial, sans-serif;
+      display: block;
+      --text-color: #000;
+    }
+
+    #input-container {
+      width: 100%;
+      margin: 0px 10px 4px 10px;
+      text-align: center;
+      height: 30px;
+      display: flex;
+      overflow: auto;
+      overflow-y: hidden;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #input-container::-webkit-scrollbar {
+      display: none;
+    }
+
+    @media (max-width: 868px) {
+      #input-container {
+        justify-content: flex-start;
+      }
+    }
+
+    #input-container input[type="text"],
+    #input-container input[type="password"] {
+      margin-right: 4px;
+      border-radius: 4px;
+      background-color: white;
+      height: 22px !important;
+      border: 1.3px solid #8f8f9d;
+      padding: 0px 4px 0px 4px;
+    }
+
+    #input-container #youtube-url {
+      min-width: 180px;
+    }
+
+    #input-container #github-search {
+      width: 150px;
+    }
+
+    #input-container #github-token {
+      width: 130px;
+    }
+
+    #input-container button {
+      margin-right: 4px;
+      border-radius: 4px;
+      background-color: #e9e9ed;
+      height: 24px !important;
+      border: 1.3px solid #8f8f9d;
+    }
+
+    #input-container button:hover {
+      background-color: #d0d0d3;
+    }
+
+    #input-container input[type="file"] {
+      display: none;
+    }
+
+    #input-container button,
+    #input-container input[type="file"] {
+      cursor: pointer;
+      margin-right: 4px;
+    }
+
+    #videos-container {
+      width: 100%;
+      height: 80vh;
+      border-top: 1px solid #ddd;
+      position: relative;
+    }
+
+    .file-name {
+      font-size: 13px;
+    }
+
+    .video-wrapper {
+      position: absolute;
+      top: 50px;
+      left: 50px;
+      width: 320px;
+      height: 180px;
+      resize: both;
+      overflow: hidden;
+      border: 2px solid #000;
+      box-sizing: border-box;
+      background-color: #000;
+    }
+
+    .video-wrapper iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .video-wrapper .resize-handle {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      bottom: 0;
+      right: 0;
+      cursor: se-resize;
+      background-color: #fff;
+      border: 1px solid #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+      font-size: 11px;
+      user-select: none;
+    }
+
+    .video-wrapper .delete-button {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 20px;
+      height: 20px;
+      cursor: pointer;
+      background-color: red;
+      color: white;
+      text-align: center;
+      font-weight: bold;
+      font-size: 16px;
+      border: none;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+      padding: 0;
+    }
+
+    .video-wrapper .reload-handle {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      bottom: 0;
+      left: 0;
+      cursor: pointer;
+      background-color: #fff;
+      border: 1px solid #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+      font-size: 12px;
+      user-select: none;
+    }
+
+    .draggable {
+      cursor: move;
+      user-select: none;
+    }
+
+    #ascii-title,
+    #ascii-description,
+    #loading {
+      text-align: center;
+    }
+
+    a {
+      margin-right: 4px;
+    }
+
+    .w-support {
+      display: flex;
+      align-items: center;
+      justify-content: right;
+      cursor: pointer;
+      margin-right: 4px;
+      border: 1px solid black;
+      border-radius: 8px;
+      height: 46px;
+      width: 46px;
+      position: fixed;
+      bottom: 5px;
+      right: 2px;
+      overflow: hidden;
+      z-index: 10000;
+      background-color: #bd5efe;
+      background-image: url("https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=gabzlabs&button_colour=BD5EFE&font_colour=000000&font_family=Arial&outline_colour=000000&coffee_colour=ffffff");
+      background-size: cover;
+      background-position: right;
+    }
+
+    #fullscreen-btn {
+      color: var(--text-color);
+      margin-left: 6px;
+      font-size: 18px;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+    }
+
+    #screenshot-btn {
+      color: var(--text-color);
+      margin-left: 0px;
+      margin-right: 3px;
+      font-size: 18px;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+    }
+
+    .tag-button {
+      display: inline-block;
+      margin: 2px;
+      font-size: 12px;
+      cursor: pointer;
+      background-color: #f0f0f0;
+      border: 1px solid #ccc;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .tag-button.active {
+      background-color: #06144a !important;
+      color: #fff;
+    }
+
+    .v_tags {
+      padding: 6px;
+      display: block;
+    }
+
+    .v_tags.disabled {
+      display: none;
+    }
+
+    #statusmessage {
+      display: block;
+      text-align: center;
+      font-size: 13px;
+      margin: 4px 0;
+    }
+
+    #search-results {
+      max-width: 760px;
+      margin: 6px auto;
+      padding: 0 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+    }
+
+    .gh-result-btn {
+      background-color: #f0f0f0;
+      border: 1px solid #8f8f9d;
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .gh-result-btn:hover {
+      background-color: #e0e0e6;
+    }
+  </style>
+</head>
+<body>
+  <div id="ascii-title"></div>
+  <div id="ascii-description"></div>
+
+  <div id="input-container">
+    <input id="youtube-url" type="text" placeholder="Paste YouTube URL or video ID" />
+    <button id="add-video-btn" type="button">Add</button>
+    <button id="clear-videos-btn" type="button">Clear</button>
+    <input id="github-search" type="text" placeholder="Search files/..." />
+    <button id="search-gh-btn" type="button">Search</button>
+    <button id="save-gh-btn" type="button">Save to GitHub</button>
+    <input id="github-token" type="password" placeholder="GitHub PAT (session)" autocomplete="off" />
+    <button id="export-json-btn" type="button">Export JSON</button>
+    <button id="import-file-btn" type="button">Load File</button>
+    <input id="file-input" type="file" accept=".json,application/json" />
+    <button id="screenshot-btn" type="button" title="Copy layout JSON">📷</button>
+    <button id="fullscreen-btn" type="button" title="Toggle fullscreen">⛶</button>
+  </div>
+
+  <div class="listcount">
+    <p id="video-count">Videos: 0</p>
+  </div>
+
+  <div id="search-results"></div>
+  <div id="v_tags" class="v_tags"></div>
+  <div id="statusmessage">Ready</div>
+  <div id="loading" style="display: none;">Loading...</div>
+
+  <div id="videos-container"></div>
+
+  <a
+    class="w-support"
+    href="https://buymeacoffee.com/gabzlabs"
+    target="_blank"
+    rel="noopener noreferrer"
+    aria-label="Buy me a coffee"
+  ></a>
+
+  <script>
+    (function () {
+      const GH_OWNER = 'igiteam';
+      const GH_REPO = 'y2drag';
+      const GH_BASE_DIR = 'files';
+      const GH_API = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents`;
+      const TOKEN_STORAGE_KEY = 'y2drag_gh_pat_session';
+
+      const urlInput = document.getElementById('youtube-url');
+      const addBtn = document.getElementById('add-video-btn');
+      const clearBtn = document.getElementById('clear-videos-btn');
+      const searchInput = document.getElementById('github-search');
+      const searchBtn = document.getElementById('search-gh-btn');
+      const saveGhBtn = document.getElementById('save-gh-btn');
+      const tokenInput = document.getElementById('github-token');
+      const exportBtn = document.getElementById('export-json-btn');
+      const importBtn = document.getElementById('import-file-btn');
+      const fileInput = document.getElementById('file-input');
+      const fullscreenBtn = document.getElementById('fullscreen-btn');
+      const screenshotBtn = document.getElementById('screenshot-btn');
+      const videosContainer = document.getElementById('videos-container');
+      const videoCountEl = document.getElementById('video-count');
+      const searchResultsEl = document.getElementById('search-results');
+      const tagsContainer = document.getElementById('v_tags');
+      const statusEl = document.getElementById('statusmessage');
+      const loadingEl = document.getElementById('loading');
+
+      let items = [];
+      let activeTag = null;
+      let zCounter = 10;
+      let currentFileId = null;
+      let currentBlobSha = null;
+
+      // Restore token for current browser tab session only
+      const savedToken = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+      if (savedToken) tokenInput.value = savedToken;
+
+      tokenInput.addEventListener('input', () => {
+        const val = tokenInput.value.trim();
+        if (val) sessionStorage.setItem(TOKEN_STORAGE_KEY, val);
+        else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      });
+
+      function getToken() {
+        return tokenInput.value.trim() || sessionStorage.getItem(TOKEN_STORAGE_KEY) || '';
+      }
+
+      function setStatus(msg) {
+        statusEl.textContent = msg;
+      }
+
+      function setLoading(isLoading) {
+        loadingEl.style.display = isLoading ? 'block' : 'none';
+      }
+
+      function updateCount() {
+        videoCountEl.textContent = 'Videos: ' + items.length;
+      }
+
+      function getFileIdFromPath() {
+        const cleanPath = decodeURIComponent(window.location.pathname || '/').replace(/^\/+|\/+$/g, '');
+        if (!cleanPath || cleanPath === 'index.html') return null;
+        // Support /files/<id> or /<id>
+        const withoutPrefix = cleanPath.startsWith(GH_BASE_DIR + '/')
+          ? cleanPath.slice(GH_BASE_DIR.length + 1)
+          : cleanPath;
+        return withoutPrefix.split('/')[0] || null;
+      }
+
+      function buildRepoPath(fileId) {
+        const safeId = String(fileId).replace(/\.(json)$/i, '');
+        return `${GH_BASE_DIR}/${encodeURIComponent(safeId)}.json`;
+      }
+
+      function ghHeaders(includeAuth = true) {
+        const headers = {
+          Accept: 'application/vnd.github+json'
+        };
+        const token = getToken();
+        if (includeAuth && token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+        return headers;
+      }
+
+      function decodeBase64Utf8(b64) {
+        const clean = (b64 || '').replace(/\n/g, '');
+        const bin = atob(clean);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new TextDecoder().decode(bytes);
+      }
+
+      function encodeBase64Utf8(str) {
+        const bytes = new TextEncoder().encode(str);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      }
+
+      function extractYouTubeId(raw) {
+        if (!raw) return null;
+        const trimmed = raw.trim();
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+        try {
+          const parsed = new URL(trimmed);
+          if (parsed.hostname.includes('youtu.be')) {
+            const id = parsed.pathname.split('/').filter(Boolean)[0];
+            return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+          }
+          if (parsed.hostname.includes('youtube.com')) {
+            const v = parsed.searchParams.get('v');
+            if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+            const parts = parsed.pathname.split('/').filter(Boolean);
+            const embedIdx = parts.findIndex((p) => p === 'embed' || p === 'shorts' || p === 'live');
+            if (embedIdx !== -1 && parts[embedIdx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[embedIdx + 1])) {
+              return parts[embedIdx + 1];
+            }
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      function renderTags() {
+        const tagSet = new Set();
+        items.forEach((item) => {
+          (item.tags || []).forEach((t) => tagSet.add(t));
+        });
+        tagsContainer.innerHTML = '';
+        if (tagSet.size === 0) return;
+
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = 'tag-button' + (activeTag === null ? ' active' : '');
+        allBtn.textContent = 'All';
+        allBtn.addEventListener('click', () => {
+          activeTag = null;
+          renderTags();
+          applyTagFilter();
+        });
+        tagsContainer.appendChild(allBtn);
+
+        tagSet.forEach((tag) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tag-button' + (activeTag === tag ? ' active' : '');
+          btn.textContent = tag;
+          btn.addEventListener('click', () => {
+            activeTag = activeTag === tag ? null : tag;
+            renderTags();
+            applyTagFilter();
+          });
+          tagsContainer.appendChild(btn);
+        });
+      }
+
+      function applyTagFilter() {
+        document.querySelectorAll('.video-wrapper').forEach((el) => {
+          const itemTags = JSON.parse(el.dataset.tags || '[]');
+          const visible = !activeTag || itemTags.includes(activeTag);
+          el.style.display = visible ? '' : 'none';
+        });
+      }
+
+      function createVideoCard(item) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'video-wrapper';
+        wrapper.dataset.id = item.id;
+        wrapper.dataset.tags = JSON.stringify(item.tags || []);
+        wrapper.style.left = (item.x ?? 50) + 'px';
+        wrapper.style.top = (item.y ?? 50) + 'px';
+        wrapper.style.width = (item.width ?? 320) + 'px';
+        wrapper.style.height = (item.height ?? 180) + 'px';
+        wrapper.style.zIndex = item.z || ++zCounter;
+
+        const iframe = document.createElement('iframe');
+        iframe.src = 'https://www.youtube.com/embed/' + encodeURIComponent(item.videoId);
+        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+        iframe.allowFullscreen = true;
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'delete-button';
+        delBtn.title = 'Remove';
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          wrapper.remove();
+          items = items.filter((it) => it.id !== item.id);
+          updateCount();
+          renderTags();
+          setStatus('Removed video');
+        });
+
+        const reloadBtn = document.createElement('div');
+        reloadBtn.className = 'reload-handle';
+        reloadBtn.title = 'Reload video';
+        reloadBtn.textContent = '↻';
+        reloadBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          iframe.src = iframe.src;
+          setStatus('Reloaded ' + item.videoId);
+        });
+
+        const resizeHandle = document.createElement('div');
+        resizeHandle.className = 'resize-handle draggable';
+        resizeHandle.title = 'Drag to resize';
+        resizeHandle.textContent = '↘';
+
+        wrapper.addEventListener('mousedown', () => {
+          wrapper.style.zIndex = ++zCounter;
+          item.z = zCounter;
+        });
+
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+        let origLeft = 0;
+        let origTop = 0;
+
+        wrapper.addEventListener('mousedown', (e) => {
+          if (
+            e.target === delBtn ||
+            e.target === reloadBtn ||
+            e.target === resizeHandle ||
+            e.target === iframe
+          ) {
+            return;
+          }
+          isDragging = true;
+          wrapper.classList.add('draggable');
+          startX = e.clientX;
+          startY = e.clientY;
+          origLeft = parseInt(wrapper.style.left, 10) || 0;
+          origTop = parseInt(wrapper.style.top, 10) || 0;
+          e.preventDefault();
+        });
+
+        let isResizing = false;
+        let resizeStartX = 0;
+        let resizeStartY = 0;
+        let origWidth = 0;
+        let origHeight = 0;
+
+        resizeHandle.addEventListener('mousedown', (e) => {
+          isResizing = true;
+          resizeStartX = e.clientX;
+          resizeStartY = e.clientY;
+          origWidth = wrapper.offsetWidth;
+          origHeight = wrapper.offsetHeight;
+          e.preventDefault();
+          e.stopPropagation();
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (isDragging) {
+            const nextLeft = Math.max(0, origLeft + (e.clientX - startX));
+            const nextTop = Math.max(0, origTop + (e.clientY - startY));
+            wrapper.style.left = nextLeft + 'px';
+            wrapper.style.top = nextTop + 'px';
+            item.x = nextLeft;
+            item.y = nextTop;
+          } else if (isResizing) {
+            const nextW = Math.max(160, origWidth + (e.clientX - resizeStartX));
+            const nextH = Math.max(90, origHeight + (e.clientY - resizeStartY));
+            wrapper.style.width = nextW + 'px';
+            wrapper.style.height = nextH + 'px';
+            item.width = nextW;
+            item.height = nextH;
+          }
+        });
+
+        window.addEventListener('mouseup', () => {
+          if (isDragging) {
+            isDragging = false;
+            wrapper.classList.remove('draggable');
+          }
+          if (isResizing) {
+            isResizing = false;
+          }
+        });
+
+        wrapper.appendChild(iframe);
+        wrapper.appendChild(delBtn);
+        wrapper.appendChild(reloadBtn);
+        wrapper.appendChild(resizeHandle);
+        videosContainer.appendChild(wrapper);
+      }
+
+      function addVideoFromInput() {
+        const id = extractYouTubeId(urlInput.value);
+        if (!id) {
+          setStatus('Enter a valid YouTube URL or 11-character video ID');
+          return;
+        }
+        const offset = (items.length % 12) * 24;
+        const newItem = {
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+          videoId: id,
+          x: 50 + offset,
+          y: 50 + offset,
+          width: 320,
+          height: 180,
+          z: ++zCounter,
+          tags: []
+        };
+        items.push(newItem);
+        createVideoCard(newItem);
+        updateCount();
+        urlInput.value = '';
+        setStatus('Added ' + id);
+      }
+
+      function clearAllVideos() {
+        items = [];
+        videosContainer.innerHTML = '';
+        activeTag = null;
+        renderTags();
+        updateCount();
+        setStatus('Cleared all videos');
+      }
+
+      function serializeLayout() {
+        return JSON.stringify({ items }, null, 2);
+      }
+
+      function loadLayoutData(data, label = '') {
+        const list = Array.isArray(data) ? data : Array.isArray(data && data.items) ? data.items : [];
+        clearAllVideos();
+        list.forEach((entry, idx) => {
+          const vid = entry.videoId || extractYouTubeId(entry.url || '');
+          if (!vid) return;
+          const item = {
+            id: entry.id || ('item-' + idx + '-' + Date.now()),
+            videoId: vid,
+            x: Number.isFinite(entry.x) ? entry.x : 50 + (idx % 12) * 24,
+            y: Number.isFinite(entry.y) ? entry.y : 50 + (idx % 12) * 24,
+            width: Number.isFinite(entry.width) ? entry.width : 320,
+            height: Number.isFinite(entry.height) ? entry.height : 180,
+            z: Number.isFinite(entry

@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+
 const GH_OWNER = 'igiteam';
 const GH_REPO = 'y2drag';
 const GH_BASE_DIR = 'files';
@@ -11,6 +13,11 @@ function sanitizeItemId(raw) {
     .replace(/[^a-zA-Z0-9._-]/g, '-');
 }
 
+function generateUniqueItemId() {
+  const rand = crypto.randomBytes(4).toString('hex');
+  return `${Date.now().toString(36)}-${rand}`;
+}
+
 function buildHeaders(token) {
   const headers = {
     Accept: 'application/vnd.github+json',
@@ -20,6 +27,24 @@ function buildHeaders(token) {
     headers.Authorization = `Bearer ${token}`;
   }
   return headers;
+}
+
+async function fileExistsOnGitHub(itemId, token) {
+  const encodedPath = `${GH_BASE_DIR}/${encodeURIComponent(`${itemId}.json`)}`;
+  const checkUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${encodedPath}?_=${Date.now()}`;
+  const res = await fetch(checkUrl, {
+    cache: 'no-store',
+    headers: buildHeaders(token)
+  });
+
+  if (res.status === 404) {
+    return { exists: false };
+  }
+  if (res.ok) {
+    return { exists: true };
+  }
+  const errData = await res.json().catch(() => ({}));
+  throw new Error(errData.message || `GitHub ${res.status}`);
 }
 
 exports.handler = async (event) => {
@@ -36,8 +61,8 @@ exports.handler = async (event) => {
       };
     }
 
-    const repoPath = `${GH_BASE_DIR}/${encodeURIComponent(itemId)}.json`;
-    const ghUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${repoPath}?_=${Date.now()}`;
+    const encodedPath = `${GH_BASE_DIR}/${encodeURIComponent(`${itemId}.json`)}`;
+    const ghUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${encodedPath}?_=${Date.now()}`;
 
     try {
       const res = await fetch(ghUrl, {
@@ -64,7 +89,6 @@ exports.handler = async (event) => {
         },
         body: JSON.stringify({
           itemId,
-          sha: data.sha || null,
           data: JSON.parse(decodedJson)
         })
       };
@@ -97,35 +121,34 @@ exports.handler = async (event) => {
       };
     }
 
-    const itemId = sanitizeItemId(payload.item_id || '');
-    if (!itemId) {
-      return {
-        statusCode: 400,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ error: 'Invalid item_id' })
-      };
-    }
-
-    const repoPath = `${GH_BASE_DIR}/${itemId}.json`;
-    const ghUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${encodeURIComponent(`${GH_BASE_DIR}/${itemId}.json`)}`;
-
     try {
-      let sha = payload.sha || null;
-      const existingRes = await fetch(`${ghUrl}?_=${Date.now()}`, {
-        cache: 'no-store',
-        headers: buildHeaders(token)
-      });
-      if (existingRes.ok) {
-        const existingData = await existingRes.json();
-        sha = existingData.sha || sha;
+      let chosenId = '';
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const candidate = generateUniqueItemId();
+        const check = await fileExistsOnGitHub(candidate, token);
+        if (!check.exists) {
+          chosenId = candidate;
+          break;
+        }
       }
 
+      if (!chosenId) {
+        return {
+          statusCode: 409,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ error: 'Could not allocate a unique item_id' })
+        };
+      }
+
+      const repoPath = `${GH_BASE_DIR}/${chosenId}.json`;
+      const ghUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${GH_BASE_DIR}/${encodeURIComponent(`${chosenId}.json`)}`;
       const serialized = JSON.stringify(payload.data || { items: [] }, null, 2);
+
+      // Intentionally omit `sha` so GitHub rejects any accidental overwrite of an existing file
       const putBody = {
-        message: `Update ${repoPath} via y2drag`,
+        message: `Create ${repoPath} via y2drag`,
         content: Buffer.from(serialized, 'utf8').toString('base64')
       };
-      if (sha) putBody.sha = sha;
 
       const putRes = await fetch(ghUrl, {
         method: 'PUT',
@@ -153,8 +176,7 @@ exports.handler = async (event) => {
           'Cache-Control': 'no-store'
         },
         body: JSON.stringify({
-          itemId,
-          sha: putData.content && putData.content.sha ? putData.content.sha : sha
+          itemId: chosenId
         })
       };
     } catch (err) {

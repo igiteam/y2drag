@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "id": "f5ae492d-a721-4b3d-b363-dc24ccd8a41e",
+      "videoId": "F6eykhOMevY",
+      "x": 70.30078125,
+      "y": 59.765625,
+      "width": 686,
+      "height": 386,
+      "aspectRatio": 1.7777777777777777,
+      "z": 13,
+      "tags": []
+    },
+    {
+      "id": "cc11c2a2-5364-48df-aa8c-a8a56bf2deed",
+      "videoId": "-8RbglG-grw",
+      "x": 783.75,
+      "y": 78.99609375,
+      "width": 580,
+      "height": 326,
+      "aspectRatio": 1.7777777777777777,
+      "z": 16,
+      "tags": []
+    }
+  ]
+}

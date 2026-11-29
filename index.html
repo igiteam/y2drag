@@ -46,25 +46,6 @@
         monospace;
     }
 
-    .listcount {
-      display: block;
-      text-align: center;
-      margin: 0px;
-      padding: 0px;
-      margin-bottom: 2px;
-    }
-
-    .listcount p {
-      margin: 0px;
-      padding: 4px;
-      display: inline-block;
-      border-bottom-left-radius: 4px;
-      border-bottom-right-radius: 4px;
-      font-size: 12px;
-      text-align: center;
-      background-color: rgb(241, 241, 241);
-    }
-
     #input-container {
       width: calc(100% - 20px);
       margin: 4px 10px;
@@ -104,10 +85,6 @@
       min-width: 210px;
     }
 
-    #input-container #item-id-input {
-      width: 140px;
-    }
-
     #input-container button {
       margin-right: 4px;
       border-radius: 4px;
@@ -129,7 +106,7 @@
 
     #videos-container {
       width: 100%;
-      height: calc(100vh - 96px);
+      height: calc(100vh - 68px);
       border-top: 1px solid #ddd;
       position: relative;
       overflow: hidden;
@@ -320,7 +297,7 @@
       overflow: hidden;
       z-index: 10000;
       background-color: #bd5efe;
-      background-image: url("https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=gabzlabs&button_colour=BD5EFE&font_colour=000000&font_family=Arial&outline_colour=000000&coffee_colour=ffffff");
+      background-image: url("https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=igiteam&button_colour=BD5EFE&font_colour=000000&font_family=Arial&outline_colour=000000&coffee_colour=ffffff");
       background-size: cover;
       background-position: right;
     }
@@ -371,11 +348,15 @@
     }
 
     #statusmessage {
-      display: block;
+      display: none;
       text-align: center;
       font-size: 12px;
       margin: 2px 0;
-      color: #222;
+      color: #b91c1c;
+    }
+
+    #statusmessage.error-visible {
+      display: block;
     }
   </style>
 </head>
@@ -387,8 +368,7 @@
     <input id="youtube-url" type="text" placeholder="Paste YouTube URL or ID (or Ctrl+V)" autocomplete="off" spellcheck="false" />
     <button id="add-video-btn" type="button">Add</button>
     <button id="clear-videos-btn" type="button">Clear</button>
-    <input id="item-id-input" type="text" placeholder="item_id" autocomplete="off" spellcheck="false" />
-    <button id="save-gh-btn" type="button">Save to GitHub</button>
+    <button id="save-gh-btn" type="button">Share</button>
     <button id="export-json-btn" type="button">Export JSON</button>
     <button id="import-file-btn" type="button">Load File</button>
     <input id="file-input" type="file" accept=".json,application/json" />
@@ -396,19 +376,15 @@
     <button id="fullscreen-btn" type="button" title="Toggle fullscreen">⛶</button>
   </div>
 
-  <div class="listcount">
-    <p id="video-count">Videos: 0</p>
-  </div>
-
   <div id="v_tags" class="v_tags"></div>
-  <div id="statusmessage">Ready</div>
+  <div id="statusmessage" role="alert"></div>
   <div id="loading" style="display: none;">Loading...</div>
 
   <div id="videos-container" tabindex="0"></div>
 
   <a
     class="w-support"
-    href="https://buymeacoffee.com/gabzlabs"
+    href="https://buymeacoffee.com/igiteam"
     target="_blank"
     rel="noopener noreferrer"
     aria-label="Buy me a coffee"
@@ -424,7 +400,6 @@
       const urlInput = document.getElementById('youtube-url');
       const addBtn = document.getElementById('add-video-btn');
       const clearBtn = document.getElementById('clear-videos-btn');
-      const itemIdInput = document.getElementById('item-id-input');
       const saveGhBtn = document.getElementById('save-gh-btn');
       const exportBtn = document.getElementById('export-json-btn');
       const importBtn = document.getElementById('import-file-btn');
@@ -432,7 +407,6 @@
       const fullscreenBtn = document.getElementById('fullscreen-btn');
       const screenshotBtn = document.getElementById('screenshot-btn');
       const videosContainer = document.getElementById('videos-container');
-      const videoCountEl = document.getElementById('video-count');
       const tagsContainer = document.getElementById('v_tags');
       const statusEl = document.getElementById('statusmessage');
       const loadingEl = document.getElementById('loading');
@@ -441,20 +415,21 @@
       let activeTag = null;
       let zCounter = 10;
       let currentItemId = null;
-      let currentBlobSha = null;
       let selectedCard = null;
       let activeInteraction = null;
 
-      function setStatus(msg) {
+      function clearError() {
+        statusEl.textContent = '';
+        statusEl.classList.remove('error-visible');
+      }
+
+      function showError(msg) {
         statusEl.textContent = msg;
+        statusEl.classList.add('error-visible');
       }
 
       function setLoading(isLoading) {
         loadingEl.style.display = isLoading ? 'block' : 'none';
-      }
-
-      function updateCount() {
-        videoCountEl.textContent = 'Videos: ' + items.length;
       }
 
       function isTypingTarget(el) {
@@ -614,9 +589,7 @@
           if (selectedCard === wrapper) selectedCard = null;
           wrapper.remove();
           items = items.filter((it) => it.id !== item.id);
-          updateCount();
           renderTags();
-          setStatus('Removed video');
         });
 
         const reloadBtn = document.createElement('div');
@@ -627,7 +600,6 @@
         reloadBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           iframe.src = buildEmbedSrc(item.videoId);
-          setStatus('Reloaded ' + item.videoId);
         });
 
         const resizeTopLeft = document.createElement('div');
@@ -820,15 +792,14 @@
         };
         items.push(newItem);
         createVideoCard(newItem);
-        updateCount();
-        setStatus('Added ' + videoId);
+        clearError();
         return true;
       }
 
       function addVideoFromInput() {
         const id = extractYouTubeId(urlInput.value);
         if (!id) {
-          setStatus('Enter a valid YouTube URL or 11-character video ID');
+          showError('Enter a valid YouTube URL or 11-character video ID');
           return;
         }
         addYouTubeById(id);
@@ -841,8 +812,6 @@
         videosContainer.innerHTML = '';
         activeTag = null;
         renderTags();
-        updateCount();
-        setStatus('Cleared all videos');
       }
 
       function buildLayoutPayload() {
@@ -853,7 +822,7 @@
         return JSON.stringify(buildLayoutPayload(), null, 2);
       }
 
-      function loadLayoutData(data, label = '') {
+      function loadLayoutData(data) {
         const list = Array.isArray(data) ? data : Array.isArray(data && data.items) ? data.items : [];
         clearAllVideos();
         list.forEach((entry, idx) => {
@@ -876,18 +845,15 @@
           items.push(item);
           createVideoCard(item);
         });
-        updateCount();
         renderTags();
-        setStatus((label ? label + ': ' : '') + 'Loaded ' + items.length + ' video(s)');
       }
 
       async function loadItemFromRepo(itemId) {
         const cleanId = sanitizeItemId(itemId);
         if (!cleanId) return;
         currentItemId = cleanId;
-        itemIdInput.value = cleanId;
+        clearError();
         setLoading(true);
-        setStatus(`Loading files/${cleanId}.json from igiteam/y2drag...`);
 
         try {
           const res = await fetch(`${API_ENDPOINT}?item_id=${encodeURIComponent(cleanId)}&_=${Date.now()}`, {
@@ -897,26 +863,17 @@
           if (!res.ok) {
             throw new Error(payload.error || `HTTP ${res.status}`);
           }
-          currentBlobSha = payload.sha || null;
-          loadLayoutData(payload.data, cleanId);
+          loadLayoutData(payload.data);
         } catch (err) {
-          currentBlobSha = null;
-          setStatus(`Could not load "${cleanId}" (${err.message})`);
+          showError(`Could not load "${cleanId}" (${err.message})`);
         } finally {
           setLoading(false);
         }
       }
 
-      async function saveItemToRepo() {
-        const cleanId = sanitizeItemId(itemIdInput.value || currentItemId || getItemIdFromPath() || '');
-        if (!cleanId) {
-          setStatus('Enter an item_id first');
-          itemIdInput.focus();
-          return;
-        }
-
+      async function shareItemToRepo() {
+        clearError();
         setLoading(true);
-        setStatus(`Saving files/${cleanId}.json to igiteam/y2drag...`);
 
         try {
           const res = await fetch(API_ENDPOINT, {
@@ -924,8 +881,6 @@
             cache: 'no-store',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              item_id: cleanId,
-              sha: cleanId === currentItemId ? currentBlobSha : null,
               data: buildLayoutPayload()
             })
           });
@@ -934,18 +889,25 @@
             throw new Error(payload.error || `HTTP ${res.status}`);
           }
 
-          currentItemId = cleanId;
-          currentBlobSha = payload.sha || currentBlobSha;
-          itemIdInput.value = cleanId;
-
-          const targetPath = `/${encodeURIComponent(cleanId)}`;
-          if (window.location.pathname !== targetPath) {
-            window.history.pushState({ itemId: cleanId }, '', targetPath);
+          const createdId = sanitizeItemId(payload.itemId || '');
+          if (!createdId) {
+            throw new Error('Server did not return a valid item_id');
           }
 
-          setStatus(`Saved to https://y2drag.macosxjs.com/${cleanId}`);
+          currentItemId = createdId;
+          const shareUrl = `${window.location.origin}/${encodeURIComponent(createdId)}`;
+          const targetPath = `/${encodeURIComponent(createdId)}`;
+          if (window.location.pathname !== targetPath) {
+            window.history.pushState({ itemId: createdId }, '', targetPath);
+          }
+
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(shareUrl);
+            } catch (_) {}
+          }
         } catch (err) {
-          setStatus(`Save failed: ${err.message}`);
+          showError(`Share failed: ${err.message}`);
         } finally {
           setLoading(false);
         }
@@ -986,20 +948,8 @@
         }
       });
 
-      itemIdInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          const nextId = sanitizeItemId(itemIdInput.value);
-          if (!nextId) return;
-          const targetPath = `/${encodeURIComponent(nextId)}`;
-          if (window.location.pathname !== targetPath) {
-            window.history.pushState({ itemId: nextId }, '', targetPath);
-          }
-          loadItemFromRepo(nextId);
-        }
-      });
-
       clearBtn.addEventListener('click', clearAllVideos);
-      saveGhBtn.addEventListener('click', saveItemToRepo);
+      saveGhBtn.addEventListener('click', shareItemToRepo);
 
       exportBtn.addEventListener('click', () => {
         const blob = new Blob([serializeLayout()], { type: 'application/json' });
@@ -1008,7 +958,6 @@
         a.download = `${currentItemId || 'y2drag-layout'}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
-        setStatus('Exported layout JSON');
       });
 
       importBtn.addEventListener('click', () => fileInput.click());
@@ -1018,9 +967,10 @@
         const reader = new FileReader();
         reader.onload = () => {
           try {
-            loadLayoutData(JSON.parse(String(reader.result)), file.name);
+            loadLayoutData(JSON.parse(String(reader.result)));
+            clearError();
           } catch (_) {
-            setStatus('Invalid JSON file');
+            showError('Invalid JSON file');
           }
         };
         reader.readAsText(file);
@@ -1031,9 +981,9 @@
         const payload = serializeLayout();
         try {
           await navigator.clipboard.writeText(payload);
-          setStatus('Copied layout JSON to clipboard');
+          clearError();
         } catch (_) {
-          setStatus('Clipboard unavailable');
+          showError('Clipboard unavailable');
         }
       });
 
@@ -1050,7 +1000,6 @@
         if (id) loadItemFromRepo(id);
       });
 
-      updateCount();
       const initialId = getItemIdFromPath();
       if (initialId) {
         loadItemFromRepo(initialId);

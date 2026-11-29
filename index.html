@@ -24,7 +24,7 @@
   <meta name="twitter:image" content="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png">
   <meta name="twitter:image:alt" content="y2drag icon">
   <style>
-    *, *::before, *::after {
+- {
       box-sizing: border-box;
     }
 
@@ -47,21 +47,30 @@
     }
 
     #input-container {
-      margin: 4px 0 2px 0;
-      padding: 0 4px 2px 4px;
-      border-bottom: 1px solid #ddd;
+      width: 100%;
+      margin: 4px 0 1px 0;
+      padding: 0 4px 1px 4px;
+      text-align: center;
+      height: 30px;
+      display: flex;
       overflow-x: auto;
       overflow-y: hidden;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
+      white-space: nowrap;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      justify-content: center;
+      align-items: center;
     }
-    
-    #input-container::-webkit-scrollbar {
+
+    /* Hide scrollbars cleanly across browsers */
+    #input-container::-webkit-scrollbar,
+    *::-webkit-scrollbar {
       display: none;
       width: 0;
       height: 0;
     }
-
+    
+    #input-container,
     * {
       scrollbar-width: none;
       -ms-overflow-style: none;
@@ -112,7 +121,8 @@
 
     #videos-container {
       width: 100%;
-      height: calc(100vh - 35px);
+      height: calc(100vh - 36px);
+      border-top: 1px solid #ddd;
       position: relative;
       overflow: hidden;
       user-select: none;
@@ -326,6 +336,32 @@
       border: none !important;
     }
 
+    .tag-button {
+      display: inline-block;
+      margin: 2px;
+      font-size: 12px;
+      cursor: pointer;
+      background-color: #f0f0f0;
+      border: 1px solid #ccc;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .tag-button.active {
+      background-color: #06144a !important;
+      color: #fff;
+    }
+
+    .v_tags {
+      padding: 4px 6px;
+      display: hidden;
+      text-align: center;
+    }
+
+    .v_tags.disabled {
+      display: none;
+    }
+
     #statusmessage {
       display: none;
       text-align: center;
@@ -355,6 +391,7 @@
     <button id="fullscreen-btn" type="button" title="Toggle fullscreen">⛶</button>
   </div>
 
+  <div id="v_tags" class="v_tags"></div>
   <div id="statusmessage" role="alert"></div>
   <div id="loading" style="display: none;">Loading...</div>
 
@@ -385,10 +422,12 @@
       const fullscreenBtn = document.getElementById('fullscreen-btn');
       const screenshotBtn = document.getElementById('screenshot-btn');
       const videosContainer = document.getElementById('videos-container');
+      const tagsContainer = document.getElementById('v_tags');
       const statusEl = document.getElementById('statusmessage');
       const loadingEl = document.getElementById('loading');
 
       let items = [];
+      let activeTag = null;
       let zCounter = 10;
       let currentItemId = null;
       let selectedCard = null;
@@ -461,6 +500,47 @@
         return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
       }
 
+      function renderTags() {
+        const tagSet = new Set();
+        items.forEach((item) => {
+          (item.tags || []).forEach((t) => tagSet.add(t));
+        });
+        tagsContainer.innerHTML = '';
+        if (tagSet.size === 0) return;
+
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = 'tag-button' + (activeTag === null ? ' active' : '');
+        allBtn.textContent = 'All';
+        allBtn.addEventListener('click', () => {
+          activeTag = null;
+          renderTags();
+          applyTagFilter();
+        });
+        tagsContainer.appendChild(allBtn);
+
+        tagSet.forEach((tag) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tag-button' + (activeTag === tag ? ' active' : '');
+          btn.textContent = tag;
+          btn.addEventListener('click', () => {
+            activeTag = activeTag === tag ? null : tag;
+            renderTags();
+            applyTagFilter();
+          });
+          tagsContainer.appendChild(btn);
+        });
+      }
+
+      function applyTagFilter() {
+        document.querySelectorAll('.video-wrapper').forEach((el) => {
+          const itemTags = JSON.parse(el.dataset.tags || '[]');
+          const visible = !activeTag || itemTags.includes(activeTag);
+          el.style.display = visible ? '' : 'none';
+        });
+      }
+
       function selectCard(wrapper) {
         if (selectedCard && selectedCard !== wrapper) {
           selectedCard.classList.remove('selected');
@@ -489,6 +569,7 @@
         const wrapper = document.createElement('div');
         wrapper.className = 'video-wrapper';
         wrapper.dataset.id = item.id;
+        wrapper.dataset.tags = JSON.stringify(item.tags || []);
         wrapper.dataset.aspectRatio = String(ratio);
         wrapper.style.left = (item.x ?? 50) + 'px';
         wrapper.style.top = (item.y ?? 50) + 'px';
@@ -523,6 +604,7 @@
           if (selectedCard === wrapper) selectedCard = null;
           wrapper.remove();
           items = items.filter((it) => it.id !== item.id);
+          renderTags();
         });
 
         const reloadBtn = document.createElement('div');
@@ -743,6 +825,8 @@
         items = [];
         selectedCard = null;
         videosContainer.innerHTML = '';
+        activeTag = null;
+        renderTags();
       }
 
       function buildLayoutPayload() {
@@ -776,6 +860,7 @@
           items.push(item);
           createVideoCard(item);
         });
+        renderTags();
       }
 
       async function loadItemFromRepo(itemId) {

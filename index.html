@@ -4,6 +4,25 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>y2drag</title>
+  <meta name="description" content="Drag, drop, paste, arrange, and share YouTube video embeds on a canvas.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png">
+  <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png">
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png" sizes="192x192">
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png" sizes="512x512">
+  <meta itemprop="name" content="y2drag">
+  <meta itemprop="description" content="Drag, drop, paste, arrange, and share YouTube video embeds on a canvas.">
+  <meta itemprop="image" content="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="y2drag">
+  <meta property="og:description" content="Drag, drop, paste, arrange, and share YouTube video embeds on a canvas.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png">
+  <meta property="og:image:alt" content="y2drag icon">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="y2drag">
+  <meta name="twitter:description" content="Drag, drop, paste, arrange, and share YouTube video embeds on a canvas.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png">
+  <meta name="twitter:image:alt" content="y2drag icon">
   <style>
     * {
       box-sizing: border-box;
@@ -119,6 +138,7 @@
       border-top: 1px solid #ddd;
       position: relative;
       overflow: hidden;
+      user-select: none;
     }
 
     .video-wrapper {
@@ -127,11 +147,24 @@
       left: 50px;
       width: 320px;
       height: 180px;
-      resize: both;
-      overflow: hidden;
+      overflow: visible;
       border: 2px solid #000;
       box-sizing: border-box;
       background-color: #000;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .video-wrapper.selected {
+      border-color: #3498db;
+      box-shadow: 0 0 0 1px #3498db;
+    }
+
+    .video-wrapper .iframe-clip {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: relative;
     }
 
     .video-wrapper iframe {
@@ -141,63 +174,131 @@
       display: block;
     }
 
+    /* Blocks iframe from stealing pointer/mouse events while dragging or resizing */
+    .video-wrapper .drag-shield {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: transparent;
+      cursor: move;
+    }
+
+    .video-wrapper.interacting .drag-shield,
+    body.y2drag-interacting .video-wrapper .drag-shield {
+      display: block;
+    }
+
+    /* Top drag bar handle so dragging never fights the YouTube player */
+    .video-wrapper .top-drag-bar {
+      position: absolute;
+      top: -18px;
+      left: 18px;
+      right: 18px;
+      height: 16px;
+      background: #e9e9ed;
+      border: 1px solid #000;
+      border-bottom: none;
+      border-top-left-radius: 4px;
+      border-top-right-radius: 4px;
+      cursor: move;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: #222;
+      z-index: 101;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .video-wrapper:hover .top-drag-bar,
+    .video-wrapper.selected .top-drag-bar {
+      opacity: 1;
+    }
+
     .video-wrapper .resize-handle {
       position: absolute;
-      width: 20px;
-      height: 20px;
-      bottom: 0;
-      right: 0;
-      cursor: se-resize;
-      background-color: #fff;
-      border: 1px solid #000;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      z-index: 100;
-      font-size: 11px;
-      user-select: none;
+      width: 14px;
+      height: 14px;
+      background-color: #3498db;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      z-index: 102;
+      cursor: nwse-resize;
+      display: none;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      touch-action: none;
+    }
+
+    .video-wrapper:hover .resize-handle,
+    .video-wrapper.selected .resize-handle {
+      display: block;
+    }
+
+    .video-wrapper .resize-handle.bottom-right {
+      right: -7px;
+      bottom: -7px;
+      cursor: nwse-resize;
+    }
+
+    .video-wrapper .resize-handle.top-left {
+      top: -7px;
+      left: -7px;
+      cursor: nwse-resize;
     }
 
     .video-wrapper .delete-button {
       position: absolute;
-      top: 0;
-      left: 0;
+      top: -10px;
+      right: -10px;
       width: 20px;
       height: 20px;
       cursor: pointer;
-      background-color: red;
+      background-color: #e74c3c;
       color: white;
       text-align: center;
       font-weight: bold;
-      font-size: 16px;
-      border: none;
-      display: flex;
+      font-size: 14px;
+      border: 1px solid #fff;
+      border-radius: 50%;
+      display: none;
       justify-content: center;
       align-items: center;
-      z-index: 100;
+      z-index: 103;
       padding: 0;
+      line-height: 1;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+
+    .video-wrapper:hover .delete-button,
+    .video-wrapper.selected .delete-button {
+      display: flex;
     }
 
     .video-wrapper .reload-handle {
       position: absolute;
+      bottom: -10px;
+      left: -10px;
       width: 20px;
       height: 20px;
-      bottom: 0;
-      left: 0;
       cursor: pointer;
       background-color: #fff;
+      color: #111;
       border: 1px solid #000;
-      display: flex;
+      border-radius: 50%;
+      display: none;
       justify-content: center;
       align-items: center;
-      z-index: 100;
+      z-index: 103;
       font-size: 12px;
       user-select: none;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
     }
 
-    .draggable {
-      cursor: move;
-      user-select: none;
+    .video-wrapper:hover .reload-handle,
+    .video-wrapper.selected .reload-handle {
+      display: flex;
     }
 
     #ascii-title,
@@ -313,7 +414,7 @@
   <div id="ascii-description"></div>
 
   <div id="input-container">
-    <input id="youtube-url" type="text" placeholder="Paste YouTube URL or ID" autocomplete="off" spellcheck="false" />
+    <input id="youtube-url" type="text" placeholder="Paste YouTube URL or ID (or Ctrl+V)" autocomplete="off" spellcheck="false" />
     <button id="add-video-btn" type="button">Add</button>
     <button id="clear-videos-btn" type="button">Clear</button>
     <input id="github-search" type="text" placeholder="Search files/..." />
@@ -336,7 +437,7 @@
   <div id="statusmessage">Ready</div>
   <div id="loading" style="display: none;">Loading...</div>
 
-  <div id="videos-container"></div>
+  <div id="videos-container" tabindex="0"></div>
 
   <a
     class="w-support"
@@ -353,6 +454,10 @@
       const GH_BASE_DIR = 'files';
       const GH_API = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents`;
       const TOKEN_STORAGE_KEY = 'y2drag_gh_pat_session';
+
+      const MIN_WIDTH = 120;
+      const MIN_HEIGHT = 68;
+      const DEFAULT_ASPECT = 16 / 9;
 
       const urlInput = document.getElementById('youtube-url');
       const addBtn = document.getElementById('add-video-btn');
@@ -378,6 +483,10 @@
       let zCounter = 10;
       let currentFileId = null;
       let currentBlobSha = null;
+      let selectedCard = null;
+
+      // Pointer drag/resize state (mirrors whiteboardpro)
+      let activeInteraction = null;
 
       const savedToken = sessionStorage.getItem(TOKEN_STORAGE_KEY);
       if (savedToken) tokenInput.value = savedToken;
@@ -404,7 +513,12 @@
         videoCountEl.textContent = 'Videos: ' + items.length;
       }
 
-      // Matches YouTube link patterns (watch?v=, youtu.be/, embed/, v/, shorts/, live/) + raw 11-char IDs
+      function isTypingTarget(el) {
+        if (!el) return false;
+        const tag = el.tagName;
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+      }
+
       function extractYouTubeId(raw) {
         if (!raw || typeof raw !== 'string') return null;
         const trimmed = raw.trim();
@@ -516,29 +630,67 @@
         });
       }
 
+      function selectCard(wrapper) {
+        if (selectedCard && selectedCard !== wrapper) {
+          selectedCard.classList.remove('selected');
+        }
+        selectedCard = wrapper;
+        if (selectedCard) {
+          selectedCard.classList.add('selected');
+          selectedCard.style.zIndex = String(++zCounter);
+          const found = items.find((it) => it.id === selectedCard.dataset.id);
+          if (found) found.z = zCounter;
+        }
+      }
+
+      function deselectCard() {
+        if (selectedCard) {
+          selectedCard.classList.remove('selected');
+          selectedCard = null;
+        }
+      }
+
       function createVideoCard(item) {
+        const ratio = Number.isFinite(item.aspectRatio) && item.aspectRatio > 0
+          ? item.aspectRatio
+          : (item.width && item.height ? item.width / item.height : DEFAULT_ASPECT);
+
         const wrapper = document.createElement('div');
         wrapper.className = 'video-wrapper';
         wrapper.dataset.id = item.id;
         wrapper.dataset.tags = JSON.stringify(item.tags || []);
+        wrapper.dataset.aspectRatio = String(ratio);
         wrapper.style.left = (item.x ?? 50) + 'px';
         wrapper.style.top = (item.y ?? 50) + 'px';
         wrapper.style.width = (item.width ?? 320) + 'px';
-        wrapper.style.height = (item.height ?? 180) + 'px';
-        wrapper.style.zIndex = item.z || ++zCounter;
+        wrapper.style.height = (item.height ?? Math.round(320 / ratio)) + 'px';
+        wrapper.style.zIndex = String(item.z || ++zCounter);
+
+        const topDragBar = document.createElement('div');
+        topDragBar.className = 'top-drag-bar';
+        topDragBar.title = 'Drag video';
+        topDragBar.textContent = '⋮⋮';
+
+        const iframeClip = document.createElement('div');
+        iframeClip.className = 'iframe-clip';
 
         const iframe = document.createElement('iframe');
         iframe.src = buildEmbedSrc(item.videoId);
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
         iframe.allowFullscreen = true;
 
+        const dragShield = document.createElement('div');
+        dragShield.className = 'drag-shield';
+
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'delete-button';
         delBtn.title = 'Remove';
         delBtn.textContent = '×';
+        delBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
         delBtn.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (selectedCard === wrapper) selectedCard = null;
           wrapper.remove();
           items = items.filter((it) => it.id !== item.id);
           updateCount();
@@ -550,95 +702,206 @@
         reloadBtn.className = 'reload-handle';
         reloadBtn.title = 'Reload video';
         reloadBtn.textContent = '↻';
+        reloadBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
         reloadBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           iframe.src = buildEmbedSrc(item.videoId);
           setStatus('Reloaded ' + item.videoId);
         });
 
-        const resizeHandle = document.createElement('div');
-        resizeHandle.className = 'resize-handle draggable';
-        resizeHandle.title = 'Drag to resize';
-        resizeHandle.textContent = '↘';
+        const resizeTopLeft = document.createElement('div');
+        resizeTopLeft.className = 'resize-handle top-left';
+        resizeTopLeft.title = 'Resize (top-left)';
 
-        wrapper.addEventListener('mousedown', () => {
-          wrapper.style.zIndex = ++zCounter;
-          item.z = zCounter;
-        });
+        const resizeBottomRight = document.createElement('div');
+        resizeBottomRight.className = 'resize-handle bottom-right';
+        resizeBottomRight.title = 'Resize (bottom-right)';
 
-        let isDragging = false;
-        let startX = 0;
-        let startY = 0;
-        let origLeft = 0;
-        let origTop = 0;
+        function beginPointerAction(e, mode, isTopLeft = false) {
+          if (e.button !== undefined && e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          selectCard(wrapper);
 
-        wrapper.addEventListener('mousedown', (e) => {
+          const targetEl = e.currentTarget;
+          if (targetEl && targetEl.setPointerCapture && e.pointerId !== undefined) {
+            try { targetEl.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+
+          document.body.classList.add('y2drag-interacting');
+          wrapper.classList.add('interacting');
+
+          activeInteraction = {
+            mode,
+            isTopLeft,
+            pointerId: e.pointerId,
+            captureTarget: targetEl,
+            wrapper,
+            item,
+            startX: e.clientX,
+            startY: e.clientY,
+            origLeft: parseFloat(wrapper.style.left) || 0,
+            origTop: parseFloat(wrapper.style.top) || 0,
+            origWidth: wrapper.offsetWidth || parseFloat(wrapper.style.width) || 320,
+            origHeight: wrapper.offsetHeight || parseFloat(wrapper.style.height) || 180,
+            ratio: parseFloat(wrapper.dataset.aspectRatio) || DEFAULT_ASPECT
+          };
+        }
+
+        wrapper.addEventListener('pointerdown', (e) => {
           if (
             e.target === delBtn ||
             e.target === reloadBtn ||
-            e.target === resizeHandle ||
-            e.target === iframe
+            e.target === resizeTopLeft ||
+            e.target === resizeBottomRight
           ) {
             return;
           }
-          isDragging = true;
-          wrapper.classList.add('draggable');
-          startX = e.clientX;
-          startY = e.clientY;
-          origLeft = parseInt(wrapper.style.left, 10) || 0;
-          origTop = parseInt(wrapper.style.top, 10) || 0;
-          e.preventDefault();
+          beginPointerAction(e, 'drag', false);
         });
 
-        let isResizing = false;
-        let resizeStartX = 0;
-        let resizeStartY = 0;
-        let origWidth = 0;
-        let origHeight = 0;
+        topDragBar.addEventListener('pointerdown', (e) => beginPointerAction(e, 'drag', false));
+        dragShield.addEventListener('pointerdown', (e) => beginPointerAction(e, 'drag', false));
+        resizeBottomRight.addEventListener('pointerdown', (e) => beginPointerAction(e, 'resize', false));
+        resizeTopLeft.addEventListener('pointerdown', (e) => beginPointerAction(e, 'resize', true));
 
-        resizeHandle.addEventListener('mousedown', (e) => {
-          isResizing = true;
-          resizeStartX = e.clientX;
-          resizeStartY = e.clientY;
-          origWidth = wrapper.offsetWidth;
-          origHeight = wrapper.offsetHeight;
-          e.preventDefault();
-          e.stopPropagation();
-        });
+        iframeClip.appendChild(iframe);
+        iframeClip.appendChild(dragShield);
 
-        window.addEventListener('mousemove', (e) => {
-          if (isDragging) {
-            const nextLeft = Math.max(0, origLeft + (e.clientX - startX));
-            const nextTop = Math.max(0, origTop + (e.clientY - startY));
-            wrapper.style.left = nextLeft + 'px';
-            wrapper.style.top = nextTop + 'px';
-            item.x = nextLeft;
-            item.y = nextTop;
-          } else if (isResizing) {
-            const nextW = Math.max(160, origWidth + (e.clientX - resizeStartX));
-            const nextH = Math.max(90, origHeight + (e.clientY - resizeStartY));
-            wrapper.style.width = nextW + 'px';
-            wrapper.style.height = nextH + 'px';
-            item.width = nextW;
-            item.height = nextH;
-          }
-        });
-
-        window.addEventListener('mouseup', () => {
-          if (isDragging) {
-            isDragging = false;
-            wrapper.classList.remove('draggable');
-          }
-          if (isResizing) {
-            isResizing = false;
-          }
-        });
-
-        wrapper.appendChild(iframe);
+        wrapper.appendChild(topDragBar);
+        wrapper.appendChild(iframeClip);
         wrapper.appendChild(delBtn);
         wrapper.appendChild(reloadBtn);
-        wrapper.appendChild(resizeHandle);
+        wrapper.appendChild(resizeTopLeft);
+        wrapper.appendChild(resizeBottomRight);
         videosContainer.appendChild(wrapper);
+      }
+
+      function handleGlobalPointerMove(e) {
+        if (!activeInteraction) return;
+        if (activeInteraction.pointerId !== undefined && e.pointerId !== activeInteraction.pointerId) return;
+
+        const {
+          mode,
+          isTopLeft,
+          wrapper,
+          item,
+          startX,
+          startY,
+          origLeft,
+          origTop,
+          origWidth,
+          origHeight,
+          ratio
+        } = activeInteraction;
+
+        const containerRect = videosContainer.getBoundingClientRect();
+        const deltaX = e.clientX - startX;
+        const deltaY = e.clientY - startY;
+
+        if (mode === 'drag') {
+          const maxLeft = Math.max(0, containerRect.width - wrapper.offsetWidth);
+          const maxTop = Math.max(0, containerRect.height - wrapper.offsetHeight);
+          const nextLeft = Math.max(0, Math.min(origLeft + deltaX, maxLeft));
+          const nextTop = Math.max(0, Math.min(origTop + deltaY, maxTop));
+
+          wrapper.style.left = `${nextLeft}px`;
+          wrapper.style.top = `${nextTop}px`;
+          item.x = nextLeft;
+          item.y = nextTop;
+        } else if (mode === 'resize') {
+          if (isTopLeft) {
+            let newWidth = Math.max(MIN_WIDTH, origWidth - deltaX);
+            let newHeight = newWidth / ratio;
+            if (newHeight < MIN_HEIGHT) {
+              newHeight = MIN_HEIGHT;
+              newWidth = Math.max(MIN_WIDTH, newHeight * ratio);
+            }
+            const widthDelta = newWidth - origWidth;
+            const heightDelta = newHeight - origHeight;
+            const nextLeft = Math.max(0, origLeft - widthDelta);
+            const nextTop = Math.max(0, origTop - heightDelta);
+
+            wrapper.style.left = `${nextLeft}px`;
+            wrapper.style.top = `${nextTop}px`;
+            wrapper.style.width = `${newWidth}px`;
+            wrapper.style.height = `${newHeight}px`;
+
+            item.x = nextLeft;
+            item.y = nextTop;
+            item.width = Math.round(newWidth);
+            item.height = Math.round(newHeight);
+          } else {
+            let newWidth = Math.max(MIN_WIDTH, origWidth + deltaX);
+            let newHeight = newWidth / ratio;
+            if (newHeight < MIN_HEIGHT) {
+              newHeight = MIN_HEIGHT;
+              newWidth = Math.max(MIN_WIDTH, newHeight * ratio);
+            }
+
+            wrapper.style.width = `${newWidth}px`;
+            wrapper.style.height = `${newHeight}px`;
+
+            item.width = Math.round(newWidth);
+            item.height = Math.round(newHeight);
+          }
+        }
+      }
+
+      function handleGlobalPointerUp(e) {
+        if (!activeInteraction) return;
+        if (activeInteraction.pointerId !== undefined && e && e.pointerId !== undefined && e.pointerId !== activeInteraction.pointerId) {
+          return;
+        }
+
+        const { captureTarget, pointerId, wrapper } = activeInteraction;
+        if (captureTarget && captureTarget.releasePointerCapture && pointerId !== undefined) {
+          try { captureTarget.releasePointerCapture(pointerId); } catch (_) {}
+        }
+
+        wrapper.classList.remove('interacting');
+        document.body.classList.remove('y2drag-interacting');
+        activeInteraction = null;
+      }
+
+      window.addEventListener('pointermove', handleGlobalPointerMove);
+      window.addEventListener('pointerup', handleGlobalPointerUp);
+      window.addEventListener('pointercancel', handleGlobalPointerUp);
+
+      function addYouTubeById(videoId, clientX, clientY) {
+        if (!videoId) return false;
+        const containerRect = videosContainer.getBoundingClientRect();
+        const defaultW = 320;
+        const defaultH = 180;
+        const offset = (items.length % 12) * 24;
+
+        let posX = 50 + offset;
+        let posY = 50 + offset;
+
+        if (typeof clientX === 'number' && typeof clientY === 'number') {
+          posX = clientX - containerRect.left - defaultW / 2;
+          posY = clientY - containerRect.top - defaultH / 2;
+        }
+
+        posX = Math.max(0, Math.min(posX, Math.max(0, containerRect.width - defaultW)));
+        posY = Math.max(0, Math.min(posY, Math.max(0, containerRect.height - defaultH)));
+
+        const newItem = {
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+          videoId,
+          x: Math.round(posX),
+          y: Math.round(posY),
+          width: defaultW,
+          height: defaultH,
+          aspectRatio: DEFAULT_ASPECT,
+          z: ++zCounter,
+          tags: []
+        };
+        items.push(newItem);
+        createVideoCard(newItem);
+        updateCount();
+        setStatus('Added ' + videoId);
+        return true;
       }
 
       function addVideoFromInput() {
@@ -647,26 +910,13 @@
           setStatus('Enter a valid YouTube URL or 11-character video ID');
           return;
         }
-        const offset = (items.length % 12) * 24;
-        const newItem = {
-          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-          videoId: id,
-          x: 50 + offset,
-          y: 50 + offset,
-          width: 320,
-          height: 180,
-          z: ++zCounter,
-          tags: []
-        };
-        items.push(newItem);
-        createVideoCard(newItem);
-        updateCount();
+        addYouTubeById(id);
         urlInput.value = '';
-        setStatus('Added ' + id);
       }
 
       function clearAllVideos() {
         items = [];
+        selectedCard = null;
         videosContainer.innerHTML = '';
         activeTag = null;
         renderTags();
@@ -684,13 +934,17 @@
         list.forEach((entry, idx) => {
           const vid = entry.videoId || extractYouTubeId(entry.url || '');
           if (!vid) return;
+          const w = Number.isFinite(entry.width) && entry.width >= MIN_WIDTH ? entry.width : 320;
+          const h = Number.isFinite(entry.height) && entry.height >= MIN_HEIGHT ? entry.height : 180;
+          const ratio = Number.isFinite(entry.aspectRatio) && entry.aspectRatio > 0 ? entry.aspectRatio : (w / h);
           const item = {
             id: entry.id || ('item-' + idx + '-' + Date.now()),
             videoId: vid,
             x: Number.isFinite(entry.x) ? entry.x : 50 + (idx % 12) * 24,
             y: Number.isFinite(entry.y) ? entry.y : 50 + (idx % 12) * 24,
-            width: Number.isFinite(entry.width) ? entry.width : 320,
-            height: Number.isFinite(entry.height) ? entry.height : 180,
+            width: w,
+            height: h,
+            aspectRatio: ratio,
             z: Number.isFinite(entry.z) ? entry.z : ++zCounter,
             tags: Array.isArray(entry.tags) ? entry.tags : []
           };
@@ -854,6 +1108,28 @@
         }
       }
 
+      // Ctrl+V / Cmd+V paste anywhere outside text inputs adds YouTube links immediately
+      document.addEventListener('paste', (e) => {
+        if (isTypingTarget(e.target)) return;
+        const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+        const id = extractYouTubeId(pasted);
+        if (id) {
+          e.preventDefault();
+          const containerRect = videosContainer.getBoundingClientRect();
+          addYouTubeById(
+            id,
+            containerRect.left + containerRect.width / 2,
+            containerRect.top + containerRect.height / 2
+          );
+        }
+      });
+
+      videosContainer.addEventListener('pointerdown', (e) => {
+        if (e.target === videosContainer) {
+          deselectCard();
+        }
+      });
+
       addBtn.addEventListener('click', addVideoFromInput);
       urlInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') addVideoFromInput();
@@ -863,8 +1139,8 @@
         const id = extractYouTubeId(pasted);
         if (id) {
           e.preventDefault();
-          urlInput.value = pasted;
-          addVideoFromInput();
+          urlInput.value = '';
+          addYouTubeById(id);
         }
       });
 

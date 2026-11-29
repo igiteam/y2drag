@@ -2,9 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>y2drag</title>
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
@@ -12,6 +16,10 @@
         sans-serif;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      --text-color: #000;
     }
 
     code {
@@ -38,17 +46,9 @@
       background-color: rgb(241, 241, 241);
     }
 
-    body {
-      width: 100vw;
-      height: 100vh;
-      font-family: Arial, sans-serif;
-      display: block;
-      --text-color: #000;
-    }
-
     #input-container {
-      width: 100%;
-      margin: 0px 10px 4px 10px;
+      width: calc(100% - 20px);
+      margin: 4px 10px;
       text-align: center;
       height: 30px;
       display: flex;
@@ -78,11 +78,12 @@
       background-color: white;
       height: 22px !important;
       border: 1.3px solid #8f8f9d;
-      padding: 0px 4px 0px 4px;
+      padding: 0px 6px;
+      font-size: 12px;
     }
 
     #input-container #youtube-url {
-      min-width: 180px;
+      min-width: 190px;
     }
 
     #input-container #github-search {
@@ -90,7 +91,7 @@
     }
 
     #input-container #github-token {
-      width: 130px;
+      width: 135px;
     }
 
     #input-container button {
@@ -99,6 +100,9 @@
       background-color: #e9e9ed;
       height: 24px !important;
       border: 1.3px solid #8f8f9d;
+      cursor: pointer;
+      font-size: 12px;
+      padding: 0 8px;
     }
 
     #input-container button:hover {
@@ -109,21 +113,12 @@
       display: none;
     }
 
-    #input-container button,
-    #input-container input[type="file"] {
-      cursor: pointer;
-      margin-right: 4px;
-    }
-
     #videos-container {
       width: 100%;
-      height: 80vh;
+      height: calc(100vh - 96px);
       border-top: 1px solid #ddd;
       position: relative;
-    }
-
-    .file-name {
-      font-size: 13px;
+      overflow: hidden;
     }
 
     .video-wrapper {
@@ -143,6 +138,7 @@
       width: 100%;
       height: 100%;
       border: 0;
+      display: block;
     }
 
     .video-wrapper .resize-handle {
@@ -240,8 +236,8 @@
       margin-left: 6px;
       font-size: 18px;
       cursor: pointer;
-      background: transparent;
-      border: none;
+      background: transparent !important;
+      border: none !important;
     }
 
     #screenshot-btn {
@@ -250,8 +246,8 @@
       margin-right: 3px;
       font-size: 18px;
       cursor: pointer;
-      background: transparent;
-      border: none;
+      background: transparent !important;
+      border: none !important;
     }
 
     .tag-button {
@@ -271,8 +267,9 @@
     }
 
     .v_tags {
-      padding: 6px;
+      padding: 4px 6px;
       display: block;
+      text-align: center;
     }
 
     .v_tags.disabled {
@@ -282,13 +279,14 @@
     #statusmessage {
       display: block;
       text-align: center;
-      font-size: 13px;
-      margin: 4px 0;
+      font-size: 12px;
+      margin: 2px 0;
+      color: #222;
     }
 
     #search-results {
-      max-width: 760px;
-      margin: 6px auto;
+      max-width: 900px;
+      margin: 4px auto;
       padding: 0 10px;
       display: flex;
       flex-wrap: wrap;
@@ -300,7 +298,7 @@
       background-color: #f0f0f0;
       border: 1px solid #8f8f9d;
       border-radius: 4px;
-      padding: 3px 8px;
+      padding: 2px 8px;
       font-size: 12px;
       cursor: pointer;
     }
@@ -315,7 +313,7 @@
   <div id="ascii-description"></div>
 
   <div id="input-container">
-    <input id="youtube-url" type="text" placeholder="Paste YouTube URL or video ID" />
+    <input id="youtube-url" type="text" placeholder="Paste YouTube URL or ID" autocomplete="off" spellcheck="false" />
     <button id="add-video-btn" type="button">Add</button>
     <button id="clear-videos-btn" type="button">Clear</button>
     <input id="github-search" type="text" placeholder="Search files/..." />
@@ -381,7 +379,6 @@
       let currentFileId = null;
       let currentBlobSha = null;
 
-      // Restore token for current browser tab session only
       const savedToken = sessionStorage.getItem(TOKEN_STORAGE_KEY);
       if (savedToken) tokenInput.value = savedToken;
 
@@ -407,29 +404,56 @@
         videoCountEl.textContent = 'Videos: ' + items.length;
       }
 
+      // Matches YouTube link patterns (watch?v=, youtu.be/, embed/, v/, shorts/, live/) + raw 11-char IDs
+      function extractYouTubeId(raw) {
+        if (!raw || typeof raw !== 'string') return null;
+        const trimmed = raw.trim();
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+
+        const patterns = [
+          /(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+          /youtube\.com\/(?:embed|v|shorts|live)\/([a-zA-Z0-9_-]{11})/
+        ];
+
+        for (const pattern of patterns) {
+          const match = trimmed.match(pattern);
+          if (match && match[1]) return match[1];
+        }
+        return null;
+      }
+
+      function buildEmbedSrc(videoId) {
+        const params = new URLSearchParams({
+          autoplay: '1',
+          controls: '1',
+          rel: '0',
+          modestbranding: '1',
+          playsinline: '1',
+          enablejsapi: '1',
+          playlist: videoId,
+          loop: '1'
+        });
+        return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+      }
+
       function getFileIdFromPath() {
-        const cleanPath = decodeURIComponent(window.location.pathname || '/').replace(/^\/+|\/+$/g, '');
-        if (!cleanPath || cleanPath === 'index.html') return null;
-        // Support /files/<id> or /<id>
-        const withoutPrefix = cleanPath.startsWith(GH_BASE_DIR + '/')
-          ? cleanPath.slice(GH_BASE_DIR.length + 1)
-          : cleanPath;
-        return withoutPrefix.split('/')[0] || null;
+        const rawPath = decodeURIComponent(window.location.pathname || '/').replace(/^\/+|\/+$/g, '');
+        if (!rawPath || rawPath === 'index.html') return null;
+        const stripped = rawPath.startsWith(GH_BASE_DIR + '/')
+          ? rawPath.slice(GH_BASE_DIR.length + 1)
+          : rawPath;
+        return stripped.replace(/\.json$/i, '') || null;
       }
 
       function buildRepoPath(fileId) {
-        const safeId = String(fileId).replace(/\.(json)$/i, '');
-        return `${GH_BASE_DIR}/${encodeURIComponent(safeId)}.json`;
+        const cleanId = String(fileId).replace(/\.json$/i, '').replace(/^\/+|\/+$/g, '');
+        return `${GH_BASE_DIR}/${cleanId}.json`;
       }
 
-      function ghHeaders(includeAuth = true) {
-        const headers = {
-          Accept: 'application/vnd.github+json'
-        };
+      function ghHeaders() {
+        const headers = { Accept: 'application/vnd.github+json' };
         const token = getToken();
-        if (includeAuth && token) {
-          headers.Authorization = `Bearer ${token}`;
-        }
+        if (token) headers.Authorization = `Bearer ${token}`;
         return headers;
       }
 
@@ -443,32 +467,12 @@
 
       function encodeBase64Utf8(str) {
         const bytes = new TextEncoder().encode(str);
+        const chunkSize = 0x8000;
         let bin = '';
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
         return btoa(bin);
-      }
-
-      function extractYouTubeId(raw) {
-        if (!raw) return null;
-        const trimmed = raw.trim();
-        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
-        try {
-          const parsed = new URL(trimmed);
-          if (parsed.hostname.includes('youtu.be')) {
-            const id = parsed.pathname.split('/').filter(Boolean)[0];
-            return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
-          }
-          if (parsed.hostname.includes('youtube.com')) {
-            const v = parsed.searchParams.get('v');
-            if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
-            const parts = parsed.pathname.split('/').filter(Boolean);
-            const embedIdx = parts.findIndex((p) => p === 'embed' || p === 'shorts' || p === 'live');
-            if (embedIdx !== -1 && parts[embedIdx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[embedIdx + 1])) {
-              return parts[embedIdx + 1];
-            }
-          }
-        } catch (_) {}
-        return null;
       }
 
       function renderTags() {
@@ -524,7 +528,7 @@
         wrapper.style.zIndex = item.z || ++zCounter;
 
         const iframe = document.createElement('iframe');
-        iframe.src = 'https://www.youtube.com/embed/' + encodeURIComponent(item.videoId);
+        iframe.src = buildEmbedSrc(item.videoId);
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
         iframe.allowFullscreen = true;
 
@@ -548,7 +552,7 @@
         reloadBtn.textContent = '↻';
         reloadBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          iframe.src = iframe.src;
+          iframe.src = buildEmbedSrc(item.videoId);
           setStatus('Reloaded ' + item.videoId);
         });
 
@@ -687,4 +691,245 @@
             y: Number.isFinite(entry.y) ? entry.y : 50 + (idx % 12) * 24,
             width: Number.isFinite(entry.width) ? entry.width : 320,
             height: Number.isFinite(entry.height) ? entry.height : 180,
-            z: Number.isFinite(entry
+            z: Number.isFinite(entry.z) ? entry.z : ++zCounter,
+            tags: Array.isArray(entry.tags) ? entry.tags : []
+          };
+          items.push(item);
+          createVideoCard(item);
+        });
+        updateCount();
+        renderTags();
+        setStatus((label ? label + ': ' : '') + 'Loaded ' + items.length + ' video(s)');
+      }
+
+      async function loadFromGitHub(fileId) {
+        if (!fileId) return;
+        currentFileId = fileId;
+        const repoPath = buildRepoPath(fileId);
+        setLoading(true);
+        setStatus(`Loading ${GH_OWNER}/${GH_REPO}/${repoPath}...`);
+        try {
+          const res = await fetch(`${GH_API}/${repoPath}?_=${Date.now()}`, {
+            cache: 'no-store',
+            headers: ghHeaders()
+          });
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.message || `GitHub ${res.status}`);
+          }
+          const json = await res.json();
+          currentBlobSha = json.sha || null;
+
+          let rawText = '';
+          if (json.content) {
+            rawText = decodeBase64Utf8(json.content);
+          } else if (json.download_url) {
+            const dlRes = await fetch(json.download_url, { cache: 'no-store' });
+            rawText = await dlRes.text();
+          }
+          loadLayoutData(JSON.parse(rawText), fileId);
+        } catch (err) {
+          currentBlobSha = null;
+          setStatus(`Could not load "${fileId}" (${err.message})`);
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      async function searchGitHubFiles() {
+        const query = searchInput.value.trim().toLowerCase();
+        setLoading(true);
+        setStatus(`Searching ${GH_OWNER}/${GH_REPO}/${GH_BASE_DIR}/...`);
+        searchResultsEl.innerHTML = '';
+        try {
+          const res = await fetch(`${GH_API}/${GH_BASE_DIR}?_=${Date.now()}`, {
+            cache: 'no-store',
+            headers: ghHeaders()
+          });
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.message || `GitHub ${res.status}`);
+          }
+          const entries = await res.json();
+          const files = (Array.isArray(entries) ? entries : [])
+            .filter((e) => e.type === 'file')
+            .filter((e) => !query || e.name.toLowerCase().includes(query) || e.path.toLowerCase().includes(query));
+
+          if (files.length === 0) {
+            setStatus(query ? `No files matching "${query}" in ${GH_BASE_DIR}/` : `No files in ${GH_BASE_DIR}/`);
+            return;
+          }
+
+          files.forEach((file) => {
+            const id = file.name.replace(/\.json$/i, '');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'gh-result-btn';
+            btn.textContent = id;
+            btn.title = file.path;
+            btn.addEventListener('click', () => {
+              const nextUrl = `/${encodeURIComponent(id)}`;
+              window.history.pushState({ fileId: id }, '', nextUrl);
+              loadFromGitHub(id);
+            });
+            searchResultsEl.appendChild(btn);
+          });
+
+          setStatus(`Found ${files.length} file(s) in ${GH_BASE_DIR}/`);
+        } catch (err) {
+          setStatus(`Search failed: ${err.message}`);
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      async function saveToGitHub() {
+        const token = getToken();
+        if (!token) {
+          setStatus('Enter a GitHub PAT with read/write access first');
+          tokenInput.focus();
+          return;
+        }
+
+        const suggestedId = currentFileId || getFileIdFromPath() || `board-${Date.now()}`;
+        const rawId = window.prompt('Save as file_id in github.com/igiteam/y2drag/files:', suggestedId);
+        if (!rawId) return;
+
+        const cleanId = rawId.trim().replace(/\.json$/i, '').replace(/[^a-zA-Z0-9._-]/g, '-');
+        if (!cleanId) {
+          setStatus('Invalid file_id');
+          return;
+        }
+
+        const repoPath = buildRepoPath(cleanId);
+        setLoading(true);
+        setStatus(`Saving ${repoPath}...`);
+
+        try {
+          let shaToUse = cleanId === currentFileId ? currentBlobSha : null;
+          const checkRes = await fetch(`${GH_API}/${repoPath}?_=${Date.now()}`, {
+            cache: 'no-store',
+            headers: ghHeaders()
+          });
+          if (checkRes.ok) {
+            const existing = await checkRes.json();
+            shaToUse = existing.sha || shaToUse;
+          }
+
+          const body = {
+            message: `Update ${repoPath} via y2drag`,
+            content: encodeBase64Utf8(serializeLayout())
+          };
+          if (shaToUse) body.sha = shaToUse;
+
+          const putRes = await fetch(`${GH_API}/${repoPath}`, {
+            method: 'PUT',
+            cache: 'no-store',
+            headers: {
+              ...ghHeaders(),
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(body)
+          });
+
+          if (!putRes.ok) {
+            const errData = await putRes.json().catch(() => ({}));
+            throw new Error(errData.message || `GitHub ${putRes.status}`);
+          }
+
+          const putJson = await putRes.json();
+          currentFileId = cleanId;
+          currentBlobSha = putJson.content && putJson.content.sha ? putJson.content.sha : currentBlobSha;
+
+          const targetUrl = `/${encodeURIComponent(cleanId)}`;
+          if (window.location.pathname !== targetUrl) {
+            window.history.pushState({ fileId: cleanId }, '', targetUrl);
+          }
+
+          setStatus(`Saved to https://y2drag.macosxjs.com/${cleanId}`);
+        } catch (err) {
+          setStatus(`Save failed: ${err.message}`);
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      addBtn.addEventListener('click', addVideoFromInput);
+      urlInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') addVideoFromInput();
+      });
+      urlInput.addEventListener('paste', (e) => {
+        const pasted = (e.clipboardData || window.clipboardData).getData('text');
+        const id = extractYouTubeId(pasted);
+        if (id) {
+          e.preventDefault();
+          urlInput.value = pasted;
+          addVideoFromInput();
+        }
+      });
+
+      clearBtn.addEventListener('click', clearAllVideos);
+      searchBtn.addEventListener('click', searchGitHubFiles);
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') searchGitHubFiles();
+      });
+      saveGhBtn.addEventListener('click', saveToGitHub);
+
+      exportBtn.addEventListener('click', () => {
+        const blob = new Blob([serializeLayout()], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${currentFileId || 'y2drag-layout'}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        setStatus('Exported layout JSON');
+      });
+
+      importBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            loadLayoutData(JSON.parse(String(reader.result)), file.name);
+          } catch (_) {
+            setStatus('Invalid JSON file');
+          }
+        };
+        reader.readAsText(file);
+        fileInput.value = '';
+      });
+
+      screenshotBtn.addEventListener('click', async () => {
+        const payload = serializeLayout();
+        try {
+          await navigator.clipboard.writeText(payload);
+          setStatus('Copied layout JSON to clipboard');
+        } catch (_) {
+          setStatus('Clipboard unavailable');
+        }
+      });
+
+      fullscreenBtn.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      });
+
+      window.addEventListener('popstate', () => {
+        const id = getFileIdFromPath();
+        if (id) loadFromGitHub(id);
+      });
+
+      updateCount();
+      const initialId = getFileIdFromPath();
+      if (initialId) {
+        loadFromGitHub(initialId);
+      }
+    })();
+  </script>
+</body>
+</html>

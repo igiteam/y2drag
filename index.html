@@ -24,7 +24,7 @@
   <meta name="twitter:image" content="https://raw.githubusercontent.com/igiteam/y2drag/refs/heads/main/y2drag.png">
   <meta name="twitter:image:alt" content="y2drag icon">
   <style>
-    * {
+- {
       box-sizing: border-box;
     }
 
@@ -47,28 +47,29 @@
     }
 
     #input-container {
-      width: calc(100% - 20px);
-      margin: 4px 4px;
+      width: 100%;
+      margin: 4px 0 1px 0;
+      padding: 0 4px 1px 4px;
       text-align: center;
       height: 30px;
       display: flex;
-      overflow: auto;
+      overflow-x: auto;
       overflow-y: hidden;
       white-space: nowrap;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
       justify-content: center;
       align-items: center;
-    }
-
-    #input-container::-webkit-scrollbar {
-      display: none;
     }
 
     @media (max-width: 868px) {
       #input-container {
         justify-content: flex-start;
       }
+    }
+
+    #input-container > * {
+      flex-shrink: 0;
     }
 
     #input-container input[type="text"] {
@@ -106,7 +107,7 @@
 
     #videos-container {
       width: 100%;
-      height: calc(100vh - 68px);
+      height: calc(100vh - 36px);
       border-top: 1px solid #ddd;
       position: relative;
       overflow: hidden;

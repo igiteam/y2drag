@@ -90,8 +90,7 @@
       }
     }
 
-    #input-container input[type="text"],
-    #input-container input[type="password"] {
+    #input-container input[type="text"] {
       margin-right: 4px;
       border-radius: 4px;
       background-color: white;
@@ -102,15 +101,11 @@
     }
 
     #input-container #youtube-url {
-      min-width: 190px;
+      min-width: 210px;
     }
 
-    #input-container #github-search {
-      width: 150px;
-    }
-
-    #input-container #github-token {
-      width: 135px;
+    #input-container #item-id-input {
+      width: 140px;
     }
 
     #input-container button {
@@ -174,7 +169,6 @@
       display: block;
     }
 
-    /* Blocks iframe from stealing pointer/mouse events while dragging or resizing */
     .video-wrapper .drag-shield {
       display: none;
       position: absolute;
@@ -189,7 +183,6 @@
       display: block;
     }
 
-    /* Top drag bar handle so dragging never fights the YouTube player */
     .video-wrapper .top-drag-bar {
       position: absolute;
       top: -18px;
@@ -384,29 +377,6 @@
       margin: 2px 0;
       color: #222;
     }
-
-    #search-results {
-      max-width: 900px;
-      margin: 4px auto;
-      padding: 0 10px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      justify-content: center;
-    }
-
-    .gh-result-btn {
-      background-color: #f0f0f0;
-      border: 1px solid #8f8f9d;
-      border-radius: 4px;
-      padding: 2px 8px;
-      font-size: 12px;
-      cursor: pointer;
-    }
-
-    .gh-result-btn:hover {
-      background-color: #e0e0e6;
-    }
   </style>
 </head>
 <body>
@@ -417,10 +387,8 @@
     <input id="youtube-url" type="text" placeholder="Paste YouTube URL or ID (or Ctrl+V)" autocomplete="off" spellcheck="false" />
     <button id="add-video-btn" type="button">Add</button>
     <button id="clear-videos-btn" type="button">Clear</button>
-    <input id="github-search" type="text" placeholder="Search files/..." />
-    <button id="search-gh-btn" type="button">Search</button>
+    <input id="item-id-input" type="text" placeholder="item_id" autocomplete="off" spellcheck="false" />
     <button id="save-gh-btn" type="button">Save to GitHub</button>
-    <input id="github-token" type="password" placeholder="GitHub PAT (session)" autocomplete="off" />
     <button id="export-json-btn" type="button">Export JSON</button>
     <button id="import-file-btn" type="button">Load File</button>
     <input id="file-input" type="file" accept=".json,application/json" />
@@ -432,7 +400,6 @@
     <p id="video-count">Videos: 0</p>
   </div>
 
-  <div id="search-results"></div>
   <div id="v_tags" class="v_tags"></div>
   <div id="statusmessage">Ready</div>
   <div id="loading" style="display: none;">Loading...</div>
@@ -449,12 +416,7 @@
 
   <script>
     (function () {
-      const GH_OWNER = 'igiteam';
-      const GH_REPO = 'y2drag';
-      const GH_BASE_DIR = 'files';
-      const GH_API = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents`;
-      const TOKEN_STORAGE_KEY = 'y2drag_gh_pat_session';
-
+      const API_ENDPOINT = '/api/file';
       const MIN_WIDTH = 120;
       const MIN_HEIGHT = 68;
       const DEFAULT_ASPECT = 16 / 9;
@@ -462,10 +424,8 @@
       const urlInput = document.getElementById('youtube-url');
       const addBtn = document.getElementById('add-video-btn');
       const clearBtn = document.getElementById('clear-videos-btn');
-      const searchInput = document.getElementById('github-search');
-      const searchBtn = document.getElementById('search-gh-btn');
+      const itemIdInput = document.getElementById('item-id-input');
       const saveGhBtn = document.getElementById('save-gh-btn');
-      const tokenInput = document.getElementById('github-token');
       const exportBtn = document.getElementById('export-json-btn');
       const importBtn = document.getElementById('import-file-btn');
       const fileInput = document.getElementById('file-input');
@@ -473,7 +433,6 @@
       const screenshotBtn = document.getElementById('screenshot-btn');
       const videosContainer = document.getElementById('videos-container');
       const videoCountEl = document.getElementById('video-count');
-      const searchResultsEl = document.getElementById('search-results');
       const tagsContainer = document.getElementById('v_tags');
       const statusEl = document.getElementById('statusmessage');
       const loadingEl = document.getElementById('loading');
@@ -481,25 +440,10 @@
       let items = [];
       let activeTag = null;
       let zCounter = 10;
-      let currentFileId = null;
+      let currentItemId = null;
       let currentBlobSha = null;
       let selectedCard = null;
-
-      // Pointer drag/resize state (mirrors whiteboardpro)
       let activeInteraction = null;
-
-      const savedToken = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-      if (savedToken) tokenInput.value = savedToken;
-
-      tokenInput.addEventListener('input', () => {
-        const val = tokenInput.value.trim();
-        if (val) sessionStorage.setItem(TOKEN_STORAGE_KEY, val);
-        else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-      });
-
-      function getToken() {
-        return tokenInput.value.trim() || sessionStorage.getItem(TOKEN_STORAGE_KEY) || '';
-      }
 
       function setStatus(msg) {
         statusEl.textContent = msg;
@@ -517,6 +461,22 @@
         if (!el) return false;
         const tag = el.tagName;
         return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+      }
+
+      function sanitizeItemId(raw) {
+        if (!raw || typeof raw !== 'string') return '';
+        return raw
+          .trim()
+          .replace(/\.json$/i, '')
+          .replace(/^\/+|\/+$/g, '')
+          .replace(/[^a-zA-Z0-9._-]/g, '-');
+      }
+
+      function getItemIdFromPath() {
+        const rawPath = decodeURIComponent(window.location.pathname || '/').replace(/^\/+|\/+$/g, '');
+        if (!rawPath || rawPath === 'index.html') return null;
+        const stripped = rawPath.startsWith('files/') ? rawPath.slice('files/'.length) : rawPath;
+        return sanitizeItemId(stripped) || null;
       }
 
       function extractYouTubeId(raw) {
@@ -548,45 +508,6 @@
           loop: '1'
         });
         return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
-      }
-
-      function getFileIdFromPath() {
-        const rawPath = decodeURIComponent(window.location.pathname || '/').replace(/^\/+|\/+$/g, '');
-        if (!rawPath || rawPath === 'index.html') return null;
-        const stripped = rawPath.startsWith(GH_BASE_DIR + '/')
-          ? rawPath.slice(GH_BASE_DIR.length + 1)
-          : rawPath;
-        return stripped.replace(/\.json$/i, '') || null;
-      }
-
-      function buildRepoPath(fileId) {
-        const cleanId = String(fileId).replace(/\.json$/i, '').replace(/^\/+|\/+$/g, '');
-        return `${GH_BASE_DIR}/${cleanId}.json`;
-      }
-
-      function ghHeaders() {
-        const headers = { Accept: 'application/vnd.github+json' };
-        const token = getToken();
-        if (token) headers.Authorization = `Bearer ${token}`;
-        return headers;
-      }
-
-      function decodeBase64Utf8(b64) {
-        const clean = (b64 || '').replace(/\n/g, '');
-        const bin = atob(clean);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return new TextDecoder().decode(bytes);
-      }
-
-      function encodeBase64Utf8(str) {
-        const bytes = new TextEncoder().encode(str);
-        const chunkSize = 0x8000;
-        let bin = '';
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-        }
-        return btoa(bin);
       }
 
       function renderTags() {
@@ -924,8 +845,12 @@
         setStatus('Cleared all videos');
       }
 
+      function buildLayoutPayload() {
+        return { items };
+      }
+
       function serializeLayout() {
-        return JSON.stringify({ items }, null, 2);
+        return JSON.stringify(buildLayoutPayload(), null, 2);
       }
 
       function loadLayoutData(data, label = '') {
@@ -956,148 +881,66 @@
         setStatus((label ? label + ': ' : '') + 'Loaded ' + items.length + ' video(s)');
       }
 
-      async function loadFromGitHub(fileId) {
-        if (!fileId) return;
-        currentFileId = fileId;
-        const repoPath = buildRepoPath(fileId);
+      async function loadItemFromRepo(itemId) {
+        const cleanId = sanitizeItemId(itemId);
+        if (!cleanId) return;
+        currentItemId = cleanId;
+        itemIdInput.value = cleanId;
         setLoading(true);
-        setStatus(`Loading ${GH_OWNER}/${GH_REPO}/${repoPath}...`);
-        try {
-          const res = await fetch(`${GH_API}/${repoPath}?_=${Date.now()}`, {
-            cache: 'no-store',
-            headers: ghHeaders()
-          });
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.message || `GitHub ${res.status}`);
-          }
-          const json = await res.json();
-          currentBlobSha = json.sha || null;
+        setStatus(`Loading files/${cleanId}.json from igiteam/y2drag...`);
 
-          let rawText = '';
-          if (json.content) {
-            rawText = decodeBase64Utf8(json.content);
-          } else if (json.download_url) {
-            const dlRes = await fetch(json.download_url, { cache: 'no-store' });
-            rawText = await dlRes.text();
+        try {
+          const res = await fetch(`${API_ENDPOINT}?item_id=${encodeURIComponent(cleanId)}&_=${Date.now()}`, {
+            cache: 'no-store'
+          });
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(payload.error || `HTTP ${res.status}`);
           }
-          loadLayoutData(JSON.parse(rawText), fileId);
+          currentBlobSha = payload.sha || null;
+          loadLayoutData(payload.data, cleanId);
         } catch (err) {
           currentBlobSha = null;
-          setStatus(`Could not load "${fileId}" (${err.message})`);
+          setStatus(`Could not load "${cleanId}" (${err.message})`);
         } finally {
           setLoading(false);
         }
       }
 
-      async function searchGitHubFiles() {
-        const query = searchInput.value.trim().toLowerCase();
-        setLoading(true);
-        setStatus(`Searching ${GH_OWNER}/${GH_REPO}/${GH_BASE_DIR}/...`);
-        searchResultsEl.innerHTML = '';
-        try {
-          const res = await fetch(`${GH_API}/${GH_BASE_DIR}?_=${Date.now()}`, {
-            cache: 'no-store',
-            headers: ghHeaders()
-          });
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.message || `GitHub ${res.status}`);
-          }
-          const entries = await res.json();
-          const files = (Array.isArray(entries) ? entries : [])
-            .filter((e) => e.type === 'file')
-            .filter((e) => !query || e.name.toLowerCase().includes(query) || e.path.toLowerCase().includes(query));
-
-          if (files.length === 0) {
-            setStatus(query ? `No files matching "${query}" in ${GH_BASE_DIR}/` : `No files in ${GH_BASE_DIR}/`);
-            return;
-          }
-
-          files.forEach((file) => {
-            const id = file.name.replace(/\.json$/i, '');
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'gh-result-btn';
-            btn.textContent = id;
-            btn.title = file.path;
-            btn.addEventListener('click', () => {
-              const nextUrl = `/${encodeURIComponent(id)}`;
-              window.history.pushState({ fileId: id }, '', nextUrl);
-              loadFromGitHub(id);
-            });
-            searchResultsEl.appendChild(btn);
-          });
-
-          setStatus(`Found ${files.length} file(s) in ${GH_BASE_DIR}/`);
-        } catch (err) {
-          setStatus(`Search failed: ${err.message}`);
-        } finally {
-          setLoading(false);
-        }
-      }
-
-      async function saveToGitHub() {
-        const token = getToken();
-        if (!token) {
-          setStatus('Enter a GitHub PAT with read/write access first');
-          tokenInput.focus();
-          return;
-        }
-
-        const suggestedId = currentFileId || getFileIdFromPath() || `board-${Date.now()}`;
-        const rawId = window.prompt('Save as file_id in github.com/igiteam/y2drag/files:', suggestedId);
-        if (!rawId) return;
-
-        const cleanId = rawId.trim().replace(/\.json$/i, '').replace(/[^a-zA-Z0-9._-]/g, '-');
+      async function saveItemToRepo() {
+        const cleanId = sanitizeItemId(itemIdInput.value || currentItemId || getItemIdFromPath() || '');
         if (!cleanId) {
-          setStatus('Invalid file_id');
+          setStatus('Enter an item_id first');
+          itemIdInput.focus();
           return;
         }
 
-        const repoPath = buildRepoPath(cleanId);
         setLoading(true);
-        setStatus(`Saving ${repoPath}...`);
+        setStatus(`Saving files/${cleanId}.json to igiteam/y2drag...`);
 
         try {
-          let shaToUse = cleanId === currentFileId ? currentBlobSha : null;
-          const checkRes = await fetch(`${GH_API}/${repoPath}?_=${Date.now()}`, {
+          const res = await fetch(API_ENDPOINT, {
+            method: 'POST',
             cache: 'no-store',
-            headers: ghHeaders()
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              item_id: cleanId,
+              sha: cleanId === currentItemId ? currentBlobSha : null,
+              data: buildLayoutPayload()
+            })
           });
-          if (checkRes.ok) {
-            const existing = await checkRes.json();
-            shaToUse = existing.sha || shaToUse;
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(payload.error || `HTTP ${res.status}`);
           }
 
-          const body = {
-            message: `Update ${repoPath} via y2drag`,
-            content: encodeBase64Utf8(serializeLayout())
-          };
-          if (shaToUse) body.sha = shaToUse;
+          currentItemId = cleanId;
+          currentBlobSha = payload.sha || currentBlobSha;
+          itemIdInput.value = cleanId;
 
-          const putRes = await fetch(`${GH_API}/${repoPath}`, {
-            method: 'PUT',
-            cache: 'no-store',
-            headers: {
-              ...ghHeaders(),
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(body)
-          });
-
-          if (!putRes.ok) {
-            const errData = await putRes.json().catch(() => ({}));
-            throw new Error(errData.message || `GitHub ${putRes.status}`);
-          }
-
-          const putJson = await putRes.json();
-          currentFileId = cleanId;
-          currentBlobSha = putJson.content && putJson.content.sha ? putJson.content.sha : currentBlobSha;
-
-          const targetUrl = `/${encodeURIComponent(cleanId)}`;
-          if (window.location.pathname !== targetUrl) {
-            window.history.pushState({ fileId: cleanId }, '', targetUrl);
+          const targetPath = `/${encodeURIComponent(cleanId)}`;
+          if (window.location.pathname !== targetPath) {
+            window.history.pushState({ itemId: cleanId }, '', targetPath);
           }
 
           setStatus(`Saved to https://y2drag.macosxjs.com/${cleanId}`);
@@ -1108,7 +951,6 @@
         }
       }
 
-      // Ctrl+V / Cmd+V paste anywhere outside text inputs adds YouTube links immediately
       document.addEventListener('paste', (e) => {
         if (isTypingTarget(e.target)) return;
         const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
@@ -1144,18 +986,26 @@
         }
       });
 
-      clearBtn.addEventListener('click', clearAllVideos);
-      searchBtn.addEventListener('click', searchGitHubFiles);
-      searchInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') searchGitHubFiles();
+      itemIdInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const nextId = sanitizeItemId(itemIdInput.value);
+          if (!nextId) return;
+          const targetPath = `/${encodeURIComponent(nextId)}`;
+          if (window.location.pathname !== targetPath) {
+            window.history.pushState({ itemId: nextId }, '', targetPath);
+          }
+          loadItemFromRepo(nextId);
+        }
       });
-      saveGhBtn.addEventListener('click', saveToGitHub);
+
+      clearBtn.addEventListener('click', clearAllVideos);
+      saveGhBtn.addEventListener('click', saveItemToRepo);
 
       exportBtn.addEventListener('click', () => {
         const blob = new Blob([serializeLayout()], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `${currentFileId || 'y2drag-layout'}.json`;
+        a.download = `${currentItemId || 'y2drag-layout'}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
         setStatus('Exported layout JSON');
@@ -1196,14 +1046,14 @@
       });
 
       window.addEventListener('popstate', () => {
-        const id = getFileIdFromPath();
-        if (id) loadFromGitHub(id);
+        const id = getItemIdFromPath();
+        if (id) loadItemFromRepo(id);
       });
 
       updateCount();
-      const initialId = getFileIdFromPath();
+      const initialId = getItemIdFromPath();
       if (initialId) {
-        loadFromGitHub(initialId);
+        loadItemFromRepo(initialId);
       }
     })();
   </script>

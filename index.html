@@ -457,19 +457,15 @@
         return sanitizeItemId(stripped) || null;
       }
 
-      function decodeBase64UrlVideoId(code) {
-        if (!code || typeof code !== 'string') return null;
-        const cleaned = code.trim().replace(/^v=/i, '');
-        if (/^[a-zA-Z0-9_-]{11}$/.test(cleaned)) return cleaned;
+      function isYtEmbedUrl(raw) {
+        if (!raw || typeof raw !== 'string') return false;
+        const trimmed = raw.trim();
         try {
-          let base64 = cleaned.replace(/-/g, '+').replace(/_/g, '/');
-          while (base64.length % 4) {
-            base64 += '=';
-          }
-          const decoded = atob(base64).trim();
-          return /^[a-zA-Z0-9_-]{11}$/.test(decoded) ? decoded : null;
+          const parsed = new URL(trimmed);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+          return /ytembed/i.test(parsed.pathname) || /ytembed/i.test(parsed.hostname);
         } catch (_) {
-          return null;
+          return /(?:^|\/)ytembed(?:[/?#]|$)/i.test(trimmed);
         }
       }
 
@@ -487,28 +483,37 @@
           const match = trimmed.match(pattern);
           if (match && match[1]) return match[1];
         }
+        return null;
+      }
 
-        // Support ytembed links like https://.../ytembed?ZFF4d1dXZ1hx or ?v=ZFF4d1dXZ1hx
-        try {
-          const parsedUrl = new URL(trimmed);
-          const vParam = parsedUrl.searchParams.get('v');
-          if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
-            return vParam;
-          }
-          const firstParamKey = parsedUrl.searchParams.keys().next().value;
-          const decodedFromKey = decodeBase64UrlVideoId(firstParamKey);
-          if (decodedFromKey) return decodedFromKey;
-        } catch (_) {
-          // If it's a bare ?encodedId or encodedId string, try decoding directly
-          const withoutLeadingQ = trimmed.replace(/^\?/, '').split('&')[0];
-          const decodedDirect = decodeBase64UrlVideoId(withoutLeadingQ);
-          if (decodedDirect) return decodedDirect;
+      function parseMediaSource(raw) {
+        if (!raw || typeof raw !== 'string') return null;
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+
+        if (isYtEmbedUrl(trimmed)) {
+          return {
+            embedUrl: trimmed,
+            videoId: null
+          };
+        }
+
+        const videoId = extractYouTubeId(trimmed);
+        if (videoId) {
+          return {
+            embedUrl: null,
+            videoId
+          };
         }
 
         return null;
       }
 
-      function buildEmbedSrc(videoId) {
+      function buildEmbedSrc(item) {
+        if (item && item.embedUrl) {
+          return item.embedUrl;
+        }
+        const videoId = typeof item === 'string' ? item : item && item.videoId;
         const params = new URLSearchParams({
           autoplay: '1',
           controls: '1',
@@ -567,7 +572,7 @@
         iframeClip.className = 'iframe-clip';
 
         const iframe = document.createElement('iframe');
-        iframe.src = buildEmbedSrc(item.videoId);
+        iframe.src = buildEmbedSrc(item);
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
         iframe.allowFullscreen = true;
 
@@ -594,7 +599,7 @@
         reloadBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
         reloadBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          iframe.src = buildEmbedSrc(item.videoId);
+          iframe.src = buildEmbedSrc(item);
         });
 
         const resizeTopLeft = document.createElement('div');
@@ -756,8 +761,8 @@
       window.addEventListener('pointerup', handleGlobalPointerUp);
       window.addEventListener('pointercancel', handleGlobalPointerUp);
 
-      function addYouTubeById(videoId, clientX, clientY) {
-        if (!videoId) return false;
+      function addMediaSource(source, clientX, clientY) {
+        if (!source || (!source.embedUrl && !source.videoId)) return false;
         const containerRect = videosContainer.getBoundingClientRect();
         const defaultW = 320;
         const defaultH = 180;
@@ -776,7 +781,8 @@
 
         const newItem = {
           id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-          videoId,
+          videoId: source.videoId || null,
+          embedUrl: source.embedUrl || null,
           x: Math.round(posX),
           y: Math.round(posY),
           width: defaultW,
@@ -792,12 +798,12 @@
       }
 
       function addVideoFromInput() {
-        const id = extractYouTubeId(urlInput.value);
-        if (!id) {
+        const source = parseMediaSource(urlInput.value);
+        if (!source) {
           showError('Enter a valid YouTube or ytembed URL or 11-character video ID');
           return;
         }
-        addYouTubeById(id);
+        addMediaSource(source);
         urlInput.value = '';
       }
 
@@ -820,14 +826,17 @@
         const list = Array.isArray(data) ? data : Array.isArray(data && data.items) ? data.items : [];
         clearAllVideos();
         list.forEach((entry, idx) => {
-          const vid = entry.videoId || extractYouTubeId(entry.url || '');
-          if (!vid) return;
+          const parsed = entry.embedUrl
+            ? { embedUrl: entry.embedUrl, videoId: entry.videoId || null }
+            : parseMediaSource(entry.url || entry.videoId || '');
+          if (!parsed || (!parsed.embedUrl && !parsed.videoId)) return;
           const w = Number.isFinite(entry.width) && entry.width >= MIN_WIDTH ? entry.width : 320;
           const h = Number.isFinite(entry.height) && entry.height >= MIN_HEIGHT ? entry.height : 180;
           const ratio = Number.isFinite(entry.aspectRatio) && entry.aspectRatio > 0 ? entry.aspectRatio : (w / h);
           const item = {
             id: entry.id || ('item-' + idx + '-' + Date.now()),
-            videoId: vid,
+            videoId: parsed.videoId,
+            embedUrl: parsed.embedUrl,
             x: Number.isFinite(entry.x) ? entry.x : 50 + (idx % 12) * 24,
             y: Number.isFinite(entry.y) ? entry.y : 50 + (idx % 12) * 24,
             width: w,
@@ -909,12 +918,12 @@
       document.addEventListener('paste', (e) => {
         if (isTypingTarget(e.target)) return;
         const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
-        const id = extractYouTubeId(pasted);
-        if (id) {
+        const source = parseMediaSource(pasted);
+        if (source) {
           e.preventDefault();
           const containerRect = videosContainer.getBoundingClientRect();
-          addYouTubeById(
-            id,
+          addMediaSource(
+            source,
             containerRect.left + containerRect.width / 2,
             containerRect.top + containerRect.height / 2
           );
@@ -933,11 +942,11 @@
       });
       urlInput.addEventListener('paste', (e) => {
         const pasted = (e.clipboardData || window.clipboardData).getData('text');
-        const id = extractYouTubeId(pasted);
-        if (id) {
+        const source = parseMediaSource(pasted);
+        if (source) {
           e.preventDefault();
           urlInput.value = '';
-          addYouTubeById(id);
+          addMediaSource(source);
         }
       });
 

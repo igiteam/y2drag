@@ -72,7 +72,7 @@
     }
     
     #input-container,
-    * {
+- {
       scrollbar-width: none;
       -ms-overflow-style: none;
     }
@@ -370,7 +370,7 @@
   <div id="ascii-description"></div>
 
   <div id="input-container">
-    <input id="youtube-url" type="text" placeholder="Paste YouTube URL or ID (or Ctrl+V)" autocomplete="off" spellcheck="false" />
+    <input id="youtube-url" type="text" placeholder="Paste YouTube or ytembed URL / ID (or Ctrl+V)" autocomplete="off" spellcheck="false" />
     <button id="add-video-btn" type="button">Add</button>
     <button id="clear-videos-btn" type="button">Clear</button>
     <button id="save-gh-btn" type="button">Share</button>
@@ -457,6 +457,22 @@
         return sanitizeItemId(stripped) || null;
       }
 
+      function decodeBase64UrlVideoId(code) {
+        if (!code || typeof code !== 'string') return null;
+        const cleaned = code.trim().replace(/^v=/i, '');
+        if (/^[a-zA-Z0-9_-]{11}$/.test(cleaned)) return cleaned;
+        try {
+          let base64 = cleaned.replace(/-/g, '+').replace(/_/g, '/');
+          while (base64.length % 4) {
+            base64 += '=';
+          }
+          const decoded = atob(base64).trim();
+          return /^[a-zA-Z0-9_-]{11}$/.test(decoded) ? decoded : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
       function extractYouTubeId(raw) {
         if (!raw || typeof raw !== 'string') return null;
         const trimmed = raw.trim();
@@ -471,6 +487,24 @@
           const match = trimmed.match(pattern);
           if (match && match[1]) return match[1];
         }
+
+        // Support ytembed links like https://.../ytembed?ZFF4d1dXZ1hx or ?v=ZFF4d1dXZ1hx
+        try {
+          const parsedUrl = new URL(trimmed);
+          const vParam = parsedUrl.searchParams.get('v');
+          if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
+            return vParam;
+          }
+          const firstParamKey = parsedUrl.searchParams.keys().next().value;
+          const decodedFromKey = decodeBase64UrlVideoId(firstParamKey);
+          if (decodedFromKey) return decodedFromKey;
+        } catch (_) {
+          // If it's a bare ?encodedId or encodedId string, try decoding directly
+          const withoutLeadingQ = trimmed.replace(/^\?/, '').split('&')[0];
+          const decodedDirect = decodeBase64UrlVideoId(withoutLeadingQ);
+          if (decodedDirect) return decodedDirect;
+        }
+
         return null;
       }
 
@@ -487,7 +521,6 @@
         });
         return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
       }
-
 
       function selectCard(wrapper) {
         if (selectedCard && selectedCard !== wrapper) {
@@ -761,7 +794,7 @@
       function addVideoFromInput() {
         const id = extractYouTubeId(urlInput.value);
         if (!id) {
-          showError('Enter a valid YouTube URL or 11-character video ID');
+          showError('Enter a valid YouTube or ytembed URL or 11-character video ID');
           return;
         }
         addYouTubeById(id);
